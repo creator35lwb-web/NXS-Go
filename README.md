@@ -178,7 +178,7 @@ Answer these questions first:
 - Does isolation feel immediate and meaningful?
 - Can both players understand why a branch went dark?
 
-Only after those answers are clear should v0.1-B add:
+Only after those answers are clear should v0.4 add:
 
 - Signal Amplify
 - Noise Ghost Node
