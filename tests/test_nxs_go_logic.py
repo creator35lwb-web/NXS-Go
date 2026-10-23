@@ -19,6 +19,7 @@ from nxs_go import (
     PLAYER_SIGNAL,
     WIDTH,
     draw_game,
+    pulse_pressure,
 )
 from nxs_go_ai import (
     BridgeGuardAgent,
@@ -60,6 +61,22 @@ class NxsGoLogicTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("status panel", reason)
 
+    def test_synch_spacing_counts_every_living_node(self):
+        game = Game()
+        game.add_node(250, 380, PLAYER_SIGNAL)
+        rival = game.add_node(330, 380, PLAYER_NOISE)
+
+        for x in (270, 300):
+            with self.subTest(x=x):
+                ok, reason = game.valid_synch_position(x, 380, PLAYER_SIGNAL)
+                self.assertFalse(ok)
+                self.assertIn("Too close", reason)
+
+        rival.active = False
+        ok, _ = game.valid_synch_position(300, 380, PLAYER_SIGNAL)
+
+        self.assertTrue(ok)
+
     def test_synch_adds_node_and_edges(self):
         game = Game()
 
@@ -82,6 +99,38 @@ class NxsGoLogicTests(unittest.TestCase):
         self.assertEqual(edge.route_owner, PLAYER_SIGNAL)
         self.assertEqual(edge.from_id, 0)
         self.assertEqual(edge.to_id, 2)
+
+    def test_route_replaces_opponent_route_on_contested_edge(self):
+        game = Game()
+        game.add_node(280, 380, PLAYER_SIGNAL)
+        signal = game.add_node(430, 380, PLAYER_SIGNAL)
+        game.add_node(840, 380, PLAYER_NOISE)
+        game.add_node(710, 380, PLAYER_NOISE)
+        noise = game.add_node(580, 380, PLAYER_NOISE)
+
+        def contested_edge():
+            return next(
+                edge for edge in game.edges if {edge.a, edge.b} == {signal.id, noise.id}
+            )
+
+        edge = contested_edge()
+        edge.route_owner = PLAYER_NOISE
+        edge.from_id = noise.id
+        edge.to_id = signal.id
+        self.assertEqual(pulse_pressure(game, signal.id, PLAYER_NOISE), (1, 0))
+        self.assertEqual(pulse_pressure(game, noise.id, PLAYER_SIGNAL), (0, 1))
+        game.current_player = PLAYER_SIGNAL
+        game.selected_action = ACTION_ROUTE
+
+        game.route_at(460, 380)
+
+        edge = contested_edge()
+        self.assertEqual(
+            (edge.route_owner, edge.from_id, edge.to_id),
+            (PLAYER_SIGNAL, signal.id, noise.id),
+        )
+        self.assertEqual(pulse_pressure(game, signal.id, PLAYER_NOISE), (0, 1))
+        self.assertEqual(pulse_pressure(game, noise.id, PLAYER_SIGNAL), (1, 0))
 
     def test_route_rejects_completed_game(self):
         game = Game()

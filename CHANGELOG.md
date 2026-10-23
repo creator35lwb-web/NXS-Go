@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documented two easily missed rules in the Playbook: each edge holds one route, which either endpoint's owner can overwrite, and new nodes must keep 36 pixels from every living node. Added tests pinning both rules.
 - Fixed defensive-agent critical-node analysis to preserve live nodes, edges, and routes while choosing an action; added connectivity and state-preservation regression tests.
 - Marked historical BridgeGuard-family benchmarks as confounded by route erasure and suspended affected design conclusions.
 - Recorded a corrected 144-case baseline with one run per configured matchup/map, game-state preservation checks, and exact trace replay; separated the diagnostic-only `neutral_bridge` results.
