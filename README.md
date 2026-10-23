@@ -134,17 +134,13 @@ Run a focused defense-vs-greedy geometry probe:
 python scripts\benchmark_agents.py --suite defense --map contested_lanes --games 1 --max-turns 60
 ```
 
-The current AI hypothesis is whether bridge-aware defense can contest greedy isolation pressure.
+The current AI task is to evaluate the corrected defensive-agent baseline after fixing a route-state mutation bug in agent selection.
 
 Turn-limit benchmark games include structural score leaders so experiments still produce evidence when no Source is isolated.
 
-Current follow-up: `CounterRouteAgent` tests whether active defensive routing can contest greedy isolation better than passive bridge holding.
+Historical matches involving `BridgeGuardAgent`, `CounterRouteAgent`, `TargetedCounterPressureAgent`, or `TacticalDefenseAgent` are confounded: choosing an action could erase live routes for both players. Their old results cannot establish defensive strength, geometry effects, or the need for new mechanics. See the [benchmark validity notice](docs/AI_BENCHMARKS.md#benchmark-validity-notice).
 
-Latest hypothesis: `TargetedCounterPressureAgent` tests whether defense improves by routing into opponent pressure sources.
-
-Current geometry finding: `contested_lanes` sharply reduces GreedyIsolation's horizon margin, suggesting defense is partly geometry/search dependent.
-
-Current search finding: `TacticalDefenseAgent` improves some map margins but does not yet convert defensive positions into wins.
+The unreleased implementation now probes connectivity without changing the live game. A [corrected baseline](docs/AI_BENCHMARKS.md#corrected-baseline--7-october-2026-unreleased) records one run per configured matchup and map, with state-preservation and replay checks. Its outcomes vary by agent, map, and seat; broader comparisons and human playtests are still needed before drawing balance conclusions.
 
 The AI Arena is designed for CPU-first development. Focused benchmarks do not require a GPU.
 

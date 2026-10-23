@@ -311,7 +311,15 @@ class Game:
                     removed += 1
         return removed
 
-    def connected_owned_ids(self, start_id: int, owner: str) -> set[int]:
+    def connected_owned_ids(
+        self, start_id: int, owner: str, *, excluded_node_id: int | None = None
+    ) -> set[int]:
+        """Find the owner's connected nodes without changing the graph.
+
+        An optional excluded node models its removal for connectivity analysis.
+        """
+        if start_id == excluded_node_id:
+            return set()
         seen = {start_id}
         stack = [start_id]
         while stack:
@@ -320,6 +328,8 @@ class Game:
                 if not edge.connects(current):
                     continue
                 other_id = edge.other(current)
+                if other_id == excluded_node_id:
+                    continue
                 other = self.node_by_id(other_id)
                 if other.active and other.owner == owner and other_id not in seen:
                     seen.add(other_id)

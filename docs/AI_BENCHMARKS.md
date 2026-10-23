@@ -1,6 +1,66 @@
 # AI Benchmarks
 
-This document records early baseline-agent findings for NXS-Go.
+This document records a corrected baseline and the historical baseline-agent experiments for NXS-Go.
+
+## Benchmark Validity Notice
+
+**Historical matches involving `BridgeGuardAgent`, `CounterRouteAgent`, `TargetedCounterPressureAgent`, or `TacticalDefenseAgent` are confounded.** Their critical-node probe temporarily removed nodes and rebuilt edges on the live game during action selection, which could erase either player's routes before the selected action was applied.
+
+The affected tables and historical interpretations are retained below, with factual corrections identified where needed. Conclusions about defensive strength, map geometry, turn order, or the need for new mechanics are suspended wherever they depend on those matches. Matchups containing only Random, GreedyIsolation, and SourceGuard do not invoke the affected probe.
+
+The unreleased implementation now computes connectivity with a node excluded without modifying live nodes, edges, or routes. Regression tests cover connectivity and preservation of game state during defensive-agent selection. The corrected baseline below provides new outcomes for the existing configured matchups; it does not validate the old affected trajectories.
+
+Repeating a fixed map with deterministic agents checks repeatability; it does not create independent samples of playing strength. Future comparisons should report both seats, map, game count, engine revision, and whether repetitions produce distinct trajectories.
+
+## Corrected Baseline — 7 October 2026 (Unreleased)
+
+This run tested an **unreleased working tree** whose runtime files were then committed unchanged; the git blob IDs below identify that content in any checkout. It covered the runner's 24 existing ordered matchups on six map fixtures, with **one run per configuration**: 144 cases in total. This is the configured suite, not an exhaustive round-robin of every agent pair.
+
+- Signal factory seed: `1`; Noise factory seed: `10000`. Only `RandomAgent` consumes these seeds.
+- Runner budget: 60 attempted actions; engine horizon: 60 accepted turns.
+- SYNCH action sampling: `synch_angles=8`, `max_synch_actions=24`; the continuous placement space is not exhaustively explored.
+- Candidate evaluation caps (`max_evaluated_actions`): 80 for GreedyIsolation, BridgeGuard, CounterRoute, and TargetedCounterPressure; 120 for TacticalDefense; 40 for SourceGuard's GreedyIsolation fallback. These are unequal search budgets.
+- Runtime: Python 3.13.7, Pygame 2.6.1, Windows 11, headless SDL display.
+- All 144 cases completed and replayed exactly. All 8,039 selected actions passed a full game-state preservation check and were accepted. There were no rejected actions, runner truncations, or replay failures.
+- The five non-diagnostic maps contributed 120 cases: 20 source-isolation endings and 100 horizon-scoring endings.
+- `neutral_bridge` contributed 24 **diagnostic-only** cases: two source-isolation endings and 22 horizon-scoring endings. Its initial source-disconnected nodes remain unchanged by this fix; exclude these cases from balance conclusions.
+
+The recorded run used a local verification harness around the existing agents and rules to check state preservation and replay every trace. Full traces, source snapshots, and the run manifest remain local and unpublished. The public runner can reproduce the same matchup/map/seed configurations with:
+
+```powershell
+python scripts/benchmark_agents.py --suite all --map all --games 1 --max-turns 60
+```
+
+That command reports outcomes; it does not perform the additional state-preservation and replay checks.
+
+| Runtime file | Git blob ID | SHA-256 of pre-commit working-tree bytes |
+| --- | --- | --- |
+| `nxs_go.py` | `3088fcd895b6fda6bf7e619a42e13dcccdfe45b9` | `03681c89f9b5210a9ff27f1b0362b0fb0e2e9520b1b040056c44f923e6e45d95` |
+| `nxs_go_ai.py` | `24116eff0cc3e5966f35fb14ff182a66ba271063` | `15151702b273d80eda23829d03f3fd923f2266adf756f4f97deafb9abec26406` |
+
+To verify, run `git hash-object nxs_go.py nxs_go_ai.py` on a checkout of the commit that added this section. The SHA-256 values cover the working-tree bytes the run executed, which mixed CRLF and LF line endings. Git normalizes line endings on commit, so a checkout will not reproduce those values; the blob IDs are the reproducible identifiers. Python executes both forms identically.
+
+### Defender versus GreedyIsolation outcomes
+
+Each cell gives the defender's outcome **as Signal / as Noise**: **W** means the defender won; **L** means GreedyIsolation won. Each entry is one fixed configuration, not an estimated win rate. All 48 defender-versus-Greedy cases, including the diagnostic map, ended by horizon scoring at turn 60.
+
+| Map | BridgeGuard | CounterRoute | TargetedCounterPressure | TacticalDefense |
+| --- | --- | --- | --- | --- |
+| `default` | L / W | L / L | L / L | L / W |
+| `wide_sources` | L / W | L / L | L / L | L / W |
+| `contested_lanes` | W / W | L / L | L / W | L / L |
+| `forked_bridges` | L / L | L / L | L / W | L / L |
+| `center_cross` | L / L | L / W | L / L | L / W |
+
+Diagnostic outcomes, excluded from strategy comparisons:
+
+| Diagnostic map | BridgeGuard | CounterRoute | TargetedCounterPressure | TacticalDefense |
+| --- | --- | --- | --- | --- |
+| `neutral_bridge` | L / W | L / L | L / L | L / W |
+
+BridgeGuard won both seats on `contested_lanes` in these fixed runs, while TacticalDefense lost both seats there. On `default`, both won as Noise and lost as Signal. These differences make map and seat explicit comparison variables; they do not establish a universal defender ranking or game balance. No defender-versus-Greedy win in this run was a source-isolation win. Broader opponents, independent openings, and human playtests remain necessary before changing rules based on agent strength.
+
+## Running Benchmarks
 
 The benchmark runner is intentionally small:
 
@@ -20,7 +80,7 @@ Current map variants:
 
 - `default`: current baseline.
 - `wide_sources`: Sources start farther apart.
-- `neutral_bridge`: seeded middle bridge structure for early interaction.
+- `neutral_bridge`: seeded middle bridge structure for early interaction; **diagnostic only**, because its initial position includes source-disconnected nodes. Exclude it from balance conclusions until the starting geometry is reviewed.
 - `contested_lanes`: two offset center lanes that give both sides early bridge pressure.
 - `forked_bridges`: split source branches that test whether redundant paths improve defense.
 - `center_cross`: crossed center pressure shape that tests route readability and bridge contention.
@@ -302,7 +362,7 @@ Change:
   - `center_cross`
 - Added `--suite defense` to the benchmark runner for focused defensive probes.
 
-Focused command:
+Original command, as recorded (kept for provenance; as written, Python stops it with a syntax error):
 
 ```powershell
 python -c "from nxs_go_ai import BridgeGuardAgent, CounterRouteAgent, TargetedCounterPressureAgent, GreedyIsolationAgent, play_match; maps=('contested_lanes','forked_bridges','center_cross'); agents=(('bridge',BridgeGuardAgent),('counter',CounterRouteAgent),('targeted',TargetedCounterPressureAgent));\
@@ -310,6 +370,14 @@ for m in maps:\
     print('MAP',m);\
     for name,cls in agents:\
         r=play_match(cls(), GreedyIsolationAgent(), max_turns=60, map_variant=m); print(name,'vs greedy','winner=',r['winner'],'reason=',r['winner_reason'],'turns=',r['turns'],'margin=',r['evaluation']['margin'])"
+```
+
+Commands to rerun these maps with the current runner (includes all defensive agents and both seats):
+
+```powershell
+python scripts/benchmark_agents.py --suite defense --map contested_lanes --games 1 --max-turns 60
+python scripts/benchmark_agents.py --suite defense --map forked_bridges --games 1 --max-turns 60
+python scripts/benchmark_agents.py --suite defense --map center_cross --games 1 --max-turns 60
 ```
 
 Result summary:
@@ -350,13 +418,21 @@ Implementation:
   - opponent immediate capture targets
   - pressured friendly nodes
 
-Focused command:
+Original command, as recorded (kept for provenance; as written, Python stops it with a syntax error):
 
 ```powershell
 python -c "from nxs_go_ai import TacticalDefenseAgent, GreedyIsolationAgent, play_match; maps=('contested_lanes','forked_bridges','center_cross');\
 for m in maps:\
     r=play_match(TacticalDefenseAgent(),GreedyIsolationAgent(),max_turns=60,map_variant=m); print(m,'tactical vs greedy','winner=',r['winner'],'reason=',r['winner_reason'],'turns=',r['turns'],'margin=',r['evaluation']['margin']);\
     r=play_match(GreedyIsolationAgent(),TacticalDefenseAgent(),max_turns=60,map_variant=m); print(m,'greedy vs tactical','winner=',r['winner'],'reason=',r['winner_reason'],'turns=',r['turns'],'margin=',r['evaluation']['margin'])"
+```
+
+Commands to rerun these maps with the current runner (includes other defensive agents as well as TacticalDefense):
+
+```powershell
+python scripts/benchmark_agents.py --suite defense --map contested_lanes --games 1 --max-turns 60
+python scripts/benchmark_agents.py --suite defense --map forked_bridges --games 1 --max-turns 60
+python scripts/benchmark_agents.py --suite defense --map center_cross --games 1 --max-turns 60
 ```
 
 Result summary:
@@ -367,18 +443,20 @@ Result summary:
 | `forked_bridges` | Noise by horizon, margin -6.4 | Noise by horizon, margin -9.2 |
 | `center_cross` | Noise by horizon, margin -0.8 | Noise by horizon, margin -9.2 |
 
-Interpretation:
+Corrected reading of the historical table (all rows remain confounded):
 
-- Tactical Defense did not turn near-even positions into defensive wins.
-- It matched the best `contested_lanes` defense result.
-- It improved `center_cross` defense from the previous Bridge/Targeted margin of -8.4 to -0.8 when Tactical played Signal.
-- It did not solve second-player/Noise-side weakness on `forked_bridges` or `center_cross`.
+- Tactical did not win either seat on `contested_lanes`.
+- The table records Tactical wins as Noise on `forked_bridges` and `center_cross`; the earlier prose incorrectly described these as failures to win.
+- When Tactical played Signal on `center_cross`, the recorded margin was -0.8 versus the earlier Bridge/Targeted -8.4.
+- These entries describe the recorded outcomes only. The route-state mutation prevents them from establishing agent strength or a turn-order effect.
 
 Design implication:
 
 > Search helps, but one-ply tactical awareness is not enough. The next evidence gate should test either deeper search or a minimal defensive rule, with human readability checked in parallel.
 
 ## XV CIO Live Benchmark — May 11, 2026
+
+> **Amended 7 October 2026, after the route-state fix.** Three passages in this section were corrected. The "Critical finding" paragraph is now a historical observation, because the earlier Tactical Defense table already recorded Noise-seat wins. The margin reduction was recalculated from 87% to 92.6%. The geometry conclusion and the recommendation to make `contested_lanes` the default benchmark map were withdrawn, because both compared results involve the affected probe. The original wording is preserved in git history at commit `24aa4ff`.
 
 Command:
 
@@ -395,7 +473,7 @@ New finding not previously documented:
 | Tactical Signal vs Bridge Noise | Signal | 60.0 | +28.0 | horizon scoring |
 | Bridge Signal vs Tactical Noise | Noise | 60.0 | -32.0 | horizon scoring |
 
-**Critical finding:** When `TacticalDefenseAgent` plays as Noise (second player) against `GreedyIsolationAgent` as Signal, **Noise wins** with a structural margin of -9.2 in favour of Noise. This is the first recorded instance of any defensive agent defeating GreedyIsolation in the benchmark record.
+**Historical observation:** This run recorded a `TacticalDefenseAgent` win as Noise against `GreedyIsolationAgent` as Signal, with a margin of -9.2 in favour of Noise. The earlier Tactical Defense table also records Noise wins on other maps. These affected results require a corrected rerun before strategic interpretation.
 
 This result is asymmetric — TacticalDefense does not beat Greedy when playing as Signal (first player). This suggests:
 
@@ -412,7 +490,7 @@ This result is asymmetric — TacticalDefense does not beat Greedy when playing 
 | Tactical vs Greedy (contested_lanes) | Noise | -0.8 |
 | Greedy vs Tactical (contested_lanes) | Signal | +1.2 |
 
-`contested_lanes` reduced the Greedy structural margin from -10.8 (default) to -0.8 — an 87% reduction. Geometry is the single most impactful variable tested so far. Recommend making `contested_lanes` the default benchmark map for future defense probes.
+The historical margins changed from -10.8 (default) to -0.8 on `contested_lanes`, a **92.6% reduction in absolute margin** (correcting the earlier 87% calculation). Both comparisons involve the affected defensive probe, so this arithmetic does not establish a geometry benefit or justify changing the default benchmark map.
 
 **XV Recommendation:** Test two-ply search agent on `contested_lanes` before adding Signal Amplify (v0.4). The attack-defense cycle may be solvable within the current rule set at greater search depth.
 

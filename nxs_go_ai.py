@@ -515,14 +515,11 @@ class BridgeGuardAgent:
         baseline = game.connected_owned_ids(source.id, actor)
 
         for node in owned:
-            original_active = node.active
-            node.active = False
-            game.rebuild_edges()
-            reduced = game.connected_owned_ids(source.id, actor)
+            reduced = game.connected_owned_ids(
+                source.id, actor, excluded_node_id=node.id
+            )
             if len(reduced) < len(baseline) - 1:
                 critical.add(node.id)
-            node.active = original_active
-            game.rebuild_edges()
 
         return critical
 

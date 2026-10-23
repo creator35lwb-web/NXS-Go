@@ -50,7 +50,7 @@ python scripts\benchmark_agents.py --suite defense --map contested_lanes --games
 
 Use `--map all` for broader sweeps, but expect 60-turn all-map runs to take longer as the map library grows.
 
-See `docs/AI_BENCHMARKS.md` for early results.
+See [AI Benchmarks](AI_BENCHMARKS.md) for the historical results and their validity limits.
 
 Turn-limit games report a structural evaluation:
 
@@ -58,15 +58,15 @@ Turn-limit games report a structural evaluation:
 - Signal-vs-Noise margin
 - live nodes, routes, and Source connectivity
 
-Current hypothesis under test:
+## Agent State Integrity
 
-> If bridge-aware defense can contest greedy isolation, NXS-Go already has a meaningful attack-defense cycle inside the core rules.
+Choosing an action must preserve the supplied environment. Apply the returned action with `step(action)` to advance the game.
 
-The current follow-up hypothesis is whether active counter-routing can outperform bridge holding under the 60-turn horizon.
+Earlier versions of `BridgeGuardAgent` and its `CounterRouteAgent`, `TargetedCounterPressureAgent`, and `TacticalDefenseAgent` subclasses could erase both players' live routes while probing critical nodes during action selection. Matches involving those agents are confounded, including the historical geometry and turn-order comparisons. See the [benchmark validity notice](AI_BENCHMARKS.md#benchmark-validity-notice).
 
-The latest hypothesis is Targeted Counter-Pressure: defend by routing into opponent pressure sources.
+The unreleased implementation uses a read-only connectivity traversal with the candidate node excluded. Regression tests check connectivity and preservation of game state during defensive-agent selection. The [corrected baseline](AI_BENCHMARKS.md#corrected-baseline--7-october-2026-unreleased) records one run for each configured matchup and map, with full game-state checks and exact trace replay. The `neutral_bridge` cases remain diagnostic-only because their initial connectivity is invalid.
 
-The current search-layer hypothesis is Tactical Defense: use one-ply capture, pressure, and connectivity detection before adding new rules.
+The corrected outcomes vary across maps and seats. The next evidence step is to test independent openings and broader opponents alongside human playtests. The current fixed configurations do not estimate general agent strength, and the historical affected results do not justify rule changes.
 
 ## Why This Exists
 

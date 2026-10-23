@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed defensive-agent critical-node analysis to preserve live nodes, edges, and routes while choosing an action; added connectivity and state-preservation regression tests.
+- Marked historical BridgeGuard-family benchmarks as confounded by route erasure and suspended affected design conclusions.
+- Recorded a corrected 144-case baseline with one run per configured matchup/map, game-state preservation checks, and exact trace replay; separated the diagnostic-only `neutral_bridge` results.
 - Added early AI Arena interface in `nxs_go_ai.py`.
 - Added baseline agents for random play, source guarding, and greedy isolation.
 - Added AI Arena documentation.
