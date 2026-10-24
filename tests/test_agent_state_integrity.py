@@ -1,16 +1,32 @@
-"""Connectivity and decision-state regressions for the defensive policies."""
+"""Connectivity and decision-state regressions for the built-in policies."""
 
 import copy
+from functools import partial
 import unittest
 
+import nxs_go_ai
 from nxs_go import Game, PLAYER_NOISE, PLAYER_SIGNAL
 from nxs_go_ai import (
     BridgeGuardAgent,
     CounterRouteAgent,
+    GreedyIsolationAgent,
     NXSGoEnv,
+    RandomAgent,
+    SourceGuardAgent,
     TacticalDefenseAgent,
     TargetedCounterPressureAgent,
 )
+
+
+AGENT_FACTORIES = {
+    RandomAgent: partial(RandomAgent, seed=7),
+    GreedyIsolationAgent: GreedyIsolationAgent,
+    SourceGuardAgent: SourceGuardAgent,
+    BridgeGuardAgent: BridgeGuardAgent,
+    CounterRouteAgent: CounterRouteAgent,
+    TargetedCounterPressureAgent: TargetedCounterPressureAgent,
+    TacticalDefenseAgent: TacticalDefenseAgent,
+}
 
 
 class AgentStateIntegrityTests(unittest.TestCase):
@@ -45,24 +61,38 @@ class AgentStateIntegrityTests(unittest.TestCase):
                 self.assertEqual(critical, {2} if actor == PLAYER_SIGNAL else {4, 5})
                 self.assertEqual(vars(env.game), before)
 
-    def test_defensive_choices_preserve_full_game_state(self):
-        for agent_type in (
-            BridgeGuardAgent,
-            CounterRouteAgent,
-            TargetedCounterPressureAgent,
-            TacticalDefenseAgent,
-        ):
+    def test_all_builtin_agents_have_state_integrity_cases(self):
+        # Discover module-defined policies, including inherited choose_action
+        # methods, without treating the Agent protocol as an implementation.
+        agent_types = {
+            value
+            for value in vars(nxs_go_ai).values()
+            if isinstance(value, type)
+            and value.__module__ == nxs_go_ai.__name__
+            and value is not nxs_go_ai.Agent
+            and callable(getattr(value, "choose_action", None))
+        }
+        self.assertEqual(
+            set(AGENT_FACTORIES),
+            agent_types,
+            "Keep AGENT_FACTORIES in sync with the built-in agent classes.",
+        )
+
+    def test_agent_choices_preserve_full_game_state(self):
+        for agent_type, agent_factory in AGENT_FACTORIES.items():
             for actor in (PLAYER_SIGNAL, PLAYER_NOISE):
                 with self.subTest(agent=agent_type.__name__, actor=actor):
                     env = self.routed_env()
                     env.game.current_player = actor
                     legal_before = env.legal_actions()
                     before = copy.deepcopy(vars(env.game))
+                    agent = agent_factory()
+                    self.assertIs(type(agent), agent_type)
 
-                    action = agent_type().choose_action(env)
+                    action = agent.choose_action(env)
 
-                    self.assertIn(action, legal_before)
                     self.assertEqual(vars(env.game), before)
+                    self.assertIn(action, legal_before)
 
     def test_redundant_connections_are_not_critical(self):
         env = self.routed_env()
