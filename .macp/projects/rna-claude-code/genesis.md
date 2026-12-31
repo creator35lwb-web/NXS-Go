@@ -111,6 +111,9 @@ Sequencing rule: humans first for meaning; agents to prove durability. RNA serve
 | 2026-07-11 | LLM Agent Trial 01: RNA (Noise, second seat) defeats GreedyIsolationAgent by source isolation, turn 58/60, margin −46.8; 29/29 legal actions, all moves explained. Handoff `20260711_RNA_llm_agent_trial_01.md` | 97a2114 |
 | 2026-07-11 | CONFIRMED BUG: defensive agents' critical-node probe wipes live route state (`_critical_owned_node_ids` + `rebuild_edges`); all defensive benchmarks confounded. Fix proposed, implementation awaiting G0/Alton assignment | 97a2114 |
 | 2026-07-12 | Genesis upgraded to v1.1 (North Star, refreshed context, trial discipline); session-close handoff `20260712_RNA_session_close_north_star.md` with full plan and analysis | this commit |
+| 2026-12-31 | Start menu with three computer levels (Easy, Normal, Hard); input, history and route-hint bugs fixed | 30ed2e2 |
+| 2026-12-31 | Touch layout and browser build for phones; tested on emulated phones only | 61e98a3 |
+| 2026-12-31 | One-turn route lock and new baseline: repeated turns fall in every group but do not disappear. Session-close handoff `20261231_RNA_session_close_play_phone_route_lock.md` | e5cca5a |
 
 ---
 
