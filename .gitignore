@@ -24,3 +24,5 @@ INTERNAL_CHANGELOG.md
 
 .DS_Store
 Thumbs.db
+
+build/

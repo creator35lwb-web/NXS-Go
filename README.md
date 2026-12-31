@@ -6,7 +6,7 @@
 
 NXS-Go is a local-first abstract strategy game about connection, pressure, and isolation.
 
-Two players build living networks from their Sources. They route pressure through edges, capture weak points, and try to trigger isolation. A branch that loses connection to its Source goes dark.
+Play against the computer or a friend on the same machine. Two players build living networks from their Sources. They route pressure through edges, capture weak points, and try to trigger isolation. A branch that loses connection to its Source goes dark.
 
 The board uses a 2.5D depth-field view: the rules remain graph-based, while shadows, perspective lines, and visual layering make network depth easier to read.
 
@@ -19,7 +19,7 @@ Human playtest status: **controlled local hotseat feedback wanted**.
 The first playable prototype focuses on the core loop:
 
 1. **SYNCH**: place a node near your living network.
-2. **ROUTE**: direct flow along an edge.
+2. **ROUTE**: direct flow along an edge. A new route is locked for one turn.
 3. **PULSE**: resolve route pressure and capture overloaded opponent nodes.
 4. **Isolation check**: disconnected branches go dark.
 
@@ -46,31 +46,57 @@ Start the prototype:
 python nxs_go.py
 ```
 
+## Play in a Browser
+
+The same game runs in a phone or desktop browser. To publish it on GitHub Pages, do this once:
+
+1. In the repository's **Settings > Pages**, set **Source** to **GitHub Actions**.
+2. Copy `web/pages-workflow.yml` to `.github/workflows/web.yml` on `main`.
+
+After that, every push to `main` publishes the game at <https://creator35lwb-web.github.io/NXS-Go/>.
+
+To try it on your own computer, run this and open <http://localhost:8000>:
+
+```powershell
+python -m pip install -r web/requirements.txt
+python scripts/build_web.py
+python -m pygbag --ume_block 0 build/nxs-go
+```
+
+The files that get published are in `build/web-site`. Players need an internet connection, because the page loads its Python runtime from `pygame-web.github.io`.
+
 ## Controls
 
+Everything works with a mouse or by touch, using the buttons on the right. Drag to aim and let go to act; let go somewhere else to cancel. The PULSE button first shows what would be captured, and a second press fires it.
+
+Keyboard shortcuts:
+
+- `M`: open/close the mode menu (2 Players, or Computer: Easy, Normal, Hard)
 - `H`: open/close in-game help
 - `E`: open/close event history
-- `U`: undo last completed action
+- `U`: undo last completed action (against the computer, back to your previous turn)
 - `S`: save session history to `history/`
 - `1`: select SYNCH
 - `2`: select ROUTE
 - `3`: select PULSE
 - `Space`: execute PULSE
 - `[` / `]`: lower/raise 2.5D tilt view
-- `R`: reset
+- `R`: restart in the same mode
 - `Esc`: quit
 
-Use the mouse to place nodes or select edges. Hover over an edge to inspect the route bridge before clicking.
+With SYNCH selected, the shaded area shows where you can build and the cursor previews the new node. With ROUTE selected, point at an edge to see whether PULSE would capture its target.
+
+PULSE fires only from `Space` or the FIRE PULSE button, never from a click on the board.
 
 ## First Play
 
-1. Start the game. The help panel opens automatically.
-2. Press `H` to close the help after reading it.
+1. Start the game and choose a mode. Computer: Easy is a good first opponent. The help panel opens automatically.
+2. Tap, click, or press `H` to close the help after reading it.
 3. Signal starts on the blue Source ring.
-4. Press `1` for SYNCH, then click near the blue Source to place a connected node.
-5. Noise takes the next turn. Repeat near the red Source.
-6. Press `2` for ROUTE, then click an edge touching one of your nodes to create an arrow.
-7. Press `Space` to PULSE when you want to resolve pressure.
+4. Choose SYNCH, then pick a spot inside the shaded area to place a connected node.
+5. Noise takes the next turn. The computer plays Noise for you and a white ring marks its last move; in 2 Players mode, repeat near the red Source.
+6. Choose ROUTE, then pick an edge touching one of your nodes to create an arrow.
+7. Press the PULSE button twice, or `Space` once, when you want to resolve pressure.
 
 If a branch loses connection to its Source, it goes dark.
 
@@ -134,13 +160,13 @@ Run a focused defense-vs-greedy geometry probe:
 python scripts\benchmark_agents.py --suite defense --map contested_lanes --games 1 --max-turns 60
 ```
 
-The current AI task is to evaluate the corrected defensive-agent baseline after fixing a route-state mutation bug in agent selection.
+The current AI task is to decide whether the one-turn route lock is enough. It reduces repeated positions, but defensive agents still go in circles. See the [route-lock baseline](docs/AI_BENCHMARKS.md#route-lock-baseline--31-december-2026-unreleased).
 
 Turn-limit benchmark games include structural score leaders so experiments still produce evidence when no Source is isolated.
 
 Historical matches involving `BridgeGuardAgent`, `CounterRouteAgent`, `TargetedCounterPressureAgent`, or `TacticalDefenseAgent` are confounded: choosing an action could erase live routes for both players. Their old results cannot establish defensive strength, geometry effects, or the need for new mechanics. See the [benchmark validity notice](docs/AI_BENCHMARKS.md#benchmark-validity-notice).
 
-The unreleased implementation now probes connectivity without changing the live game. A [corrected baseline](docs/AI_BENCHMARKS.md#corrected-baseline--7-october-2026-unreleased) records one run per configured matchup and map, with state-preservation and replay checks. Its outcomes vary by agent, map, and seat; broader comparisons and human playtests are still needed before drawing balance conclusions.
+The unreleased implementation now probes connectivity without changing the live game. A [corrected baseline](docs/AI_BENCHMARKS.md#corrected-baseline--7-october-2026-unreleased) records one run per configured matchup and map under the earlier rules, with state-preservation and replay checks. Its outcomes vary by agent, map, and seat; broader comparisons and human playtests are still needed before drawing balance conclusions.
 
 The AI Arena is designed for CPU-first development. Focused benchmarks do not require a GPU.
 

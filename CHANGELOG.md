@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Rule change:** a new route is now locked for one turn, so players can no longer flip the same arrow back and forth forever. The board marks the locked route, and AI agents follow the same rule. Benchmarks recorded before this change used the old rule.
+- Added a baseline for the new rule, repeated-turn counts in benchmark output, a `levels` benchmark suite for the computer levels, and `--random-openings`.
+- Added a browser version for phones and desktops, with a script to build it and a ready-made workflow for publishing it to GitHub Pages.
+- Replaced the top buttons and bottom panel with a sidebar of large buttons, so the whole game can be played by touch. Undo, History, Help, Menu, and Save no longer need a keyboard.
+- Moves now happen when the mouse button or finger lifts, so players can drag to aim or cancel.
+- ROUTE accepts near misses and previews the arrow's direction before it is placed.
+- Bundled the Chakra Petch font (SIL Open Font License) so text fits the same way everywhere.
+- Added play against the computer (Easy, Normal, Hard) with a start menu. The computer plays Noise, and a white ring marks its last move.
+- Added `CasualAgent` (Easy) and `PulseAwareAgent` (Hard); Normal is the existing `GreedyIsolationAgent`.
+- Added a SYNCH reach overlay and a placement preview that says why a position is not allowed.
+- Fixed stray board clicks firing PULSE after the previous player pulsed.
+- Fixed clicks and action keys reaching the board behind the help and history screens.
+- Fixed saved histories losing the opening of long games, and the history screen hiding the newest events.
+- Fixed the route hint, which could show "1>1" for a route that would not capture and ignored overwritten routes.
+- Fixed overlapping text in the status panel.
 - Documented two easily missed rules in the Playbook: each edge holds one route, which either endpoint's owner can overwrite, and new nodes must keep 36 pixels from every living node. Added tests pinning both rules.
 - Fixed defensive-agent critical-node analysis to preserve live nodes, edges, and routes while choosing an action; added connectivity and state-preservation regression tests.
 - Marked historical BridgeGuard-family benchmarks as confounded by route erasure and suspended affected design conclusions.

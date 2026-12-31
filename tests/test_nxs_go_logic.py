@@ -2,7 +2,6 @@ import unittest
 import os
 import shutil
 from pathlib import Path
-from unittest import mock
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
@@ -13,12 +12,13 @@ from nxs_go import (
     ACTION_SYNCH,
     BOARD_BOTTOM,
     Game,
-    HEIGHT,
     HORIZON_TURNS,
     PLAYER_NOISE,
     PLAYER_SIGNAL,
-    WIDTH,
+    SCREEN_HEIGHT,
+    SCREEN_WIDTH,
     draw_game,
+    load_fonts,
     pulse_pressure,
 )
 from nxs_go_ai import (
@@ -59,7 +59,7 @@ class NxsGoLogicTests(unittest.TestCase):
         ok, reason = game.valid_synch_position(150, BOARD_BOTTOM, PLAYER_SIGNAL)
 
         self.assertFalse(ok)
-        self.assertIn("status panel", reason)
+        self.assertIn("inside the board", reason)
 
     def test_synch_spacing_counts_every_living_node(self):
         game = Game()
@@ -132,6 +132,72 @@ class NxsGoLogicTests(unittest.TestCase):
         self.assertEqual(pulse_pressure(game, signal.id, PLAYER_NOISE), (0, 1))
         self.assertEqual(pulse_pressure(game, noise.id, PLAYER_SIGNAL), (1, 0))
 
+    def contested_game(self):
+        """Signal node 2 and Noise node 3 share an edge that Noise just routed."""
+        game = Game()
+        game.add_node(280, 380, PLAYER_SIGNAL)
+        game.add_node(400, 380, PLAYER_NOISE)
+        for x in (850, 730, 610, 500):
+            game.add_node(x, 380, PLAYER_NOISE)
+        game.current_player = PLAYER_NOISE
+        game.route_at(380, 380)
+        self.assertEqual(game.edge_at(380, 380).route_owner, PLAYER_NOISE)
+        return game
+
+    def test_new_route_cannot_be_changed_on_the_next_turn(self):
+        game = self.contested_game()
+        game.route_at(300, 380)
+
+        self.assertEqual(game.current_player, PLAYER_SIGNAL)
+        self.assertEqual(game.turn_count, 1)
+        self.assertEqual(game.edge_at(300, 380).route_owner, PLAYER_NOISE)
+        self.assertIn("locked for one turn", game.message)
+
+    def test_route_unlocks_after_any_other_action(self):
+        def pulse(game):
+            game.pulse()
+
+        def synch(game):
+            game.synch(150, 280)
+
+        def route(game):
+            game.route_at(200, 380)
+
+        for action in (pulse, synch, route):
+            with self.subTest(action=action.__name__):
+                game = self.contested_game()
+                action(game)
+                self.assertEqual(game.turn_count, 2)
+                game.synch(850, 280)
+                self.assertEqual(game.turn_count, 3)
+                game.route_at(300, 380)
+                self.assertEqual(game.turn_count, 4)
+                self.assertEqual(game.edge_at(300, 380).route_owner, PLAYER_SIGNAL)
+
+    def test_undo_restores_the_route_lock(self):
+        game = self.contested_game()
+        locked = game.locked_edge
+        game.pulse()
+        self.assertIsNone(game.locked_edge)
+        game.undo()
+        self.assertEqual(game.locked_edge, locked)
+        game.undo()
+        self.assertIsNone(game.locked_edge)
+
+    def test_ai_env_follows_the_route_lock(self):
+        env = NXSGoEnv.from_game(self.contested_game())
+        locked = env.game.locked_edge
+        self.assertEqual(env.observation()["locked_edge"], locked)
+        self.assertEqual(env.clone().game.locked_edge, locked)
+        routes = [a for a in env.legal_actions() if a["type"] == ACTION_ROUTE]
+        self.assertTrue(routes)
+        self.assertNotIn(locked, [(a["a"], a["b"]) for a in routes])
+
+        a, b = locked
+        result = env.step({"type": ACTION_ROUTE, "a": a, "b": b, "from_id": a, "to_id": b})
+        self.assertEqual(result.info["error"], "locked_edge")
+        self.assertEqual(env.game.turn_count, 1)
+
     def test_route_rejects_completed_game(self):
         game = Game()
         game.synch(250, 380)
@@ -150,13 +216,10 @@ class NxsGoLogicTests(unittest.TestCase):
     def test_route_hover_render_does_not_crash(self):
         pygame.init()
         try:
-            screen = pygame.display.set_mode((WIDTH, HEIGHT))
-            fonts = {
-                "title": pygame.font.SysFont("Segoe UI", 26, bold=True),
-                "body": pygame.font.SysFont("Segoe UI", 19),
-                "small": pygame.font.SysFont("Segoe UI", 15),
-            }
+            screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+            fonts = load_fonts()
             game = Game()
+            game.show_help = False
             game.synch(250, 380)
             game.current_player = PLAYER_SIGNAL
             game.selected_action = ACTION_ROUTE
@@ -165,8 +228,7 @@ class NxsGoLogicTests(unittest.TestCase):
             b = game.node_by_id(edge.b)
             midpoint = ((a.pos[0] + b.pos[0]) // 2, (a.pos[1] + b.pos[1]) // 2)
 
-            with mock.patch("pygame.mouse.get_pos", return_value=midpoint):
-                draw_game(screen, game, fonts)
+            draw_game(screen, game, fonts, midpoint)
         finally:
             pygame.quit()
 

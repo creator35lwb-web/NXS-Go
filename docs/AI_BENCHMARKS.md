@@ -12,7 +12,68 @@ The unreleased implementation now computes connectivity with a node excluded wit
 
 Repeating a fixed map with deterministic agents checks repeatability; it does not create independent samples of playing strength. Future comparisons should report both seats, map, game count, engine revision, and whether repetitions produce distinct trajectories.
 
+## Route-Lock Baseline — 31 December 2026 (Unreleased)
+
+**The rules changed.** A new route is now locked for one turn: neither player can re-route that edge on the next turn. Every table below this section was recorded without the lock.
+
+Reason: agents were flipping the same contested route back and forth. A **repeated turn** is one that ends in a position (nodes and routes) already seen in that game.
+
+### Computer levels, varied openings
+
+```powershell
+python scripts/benchmark_agents.py --suite levels --games 10 --max-turns 60 --random-openings
+```
+
+Each game starts with two random SYNCH moves per side. Both columns use the same ten openings on `default`. Hard is `PulseAwareAgent`, Normal is `GreedyIsolationAgent`, and Easy is `CasualAgent`.
+
+| Matchup | Games | Repeated turns per game, before → after | Source captures, before → after | Stronger level's wins, before → after |
+| --- | --- | --- | --- | --- |
+| Hard v Hard | 10 | 31.4 → 5.8 | 0 → 0 | – |
+| Hard v Normal, both seats | 20 | 27.9 → 9.0 | 2 → 9 | 12 → 20 |
+| Normal v Normal | 10 | 9.5 → 0.1 | 7 → 9 | – |
+| Normal v Easy, both seats | 20 | 2.1 → 1.1 | 11 → 13 | 16 → 15 |
+
+### Configured suite
+
+```powershell
+python scripts/benchmark_agents.py --suite all --map all --games 1 --max-turns 60
+```
+
+One run per configuration, 144 cases, on Python 3.13.18, Pygame 2.6.1, Linux, headless. No case hit the runner limit. With the lock switched off, the same code reproduces every defender-versus-Greedy result in the 7 October table.
+
+| Cases (excluding `neutral_bridge`) | Repeated turns per game, before → after | Source captures, before → after |
+| --- | --- | --- |
+| All 120 | 28.9 → 17.6 | 20 → 20 |
+| 40 defender-versus-Greedy | 40.3 → 26.7 | 0 → 1 |
+
+Defender outcomes, **as Signal / as Noise**, in the same format as the table in the next section:
+
+| Map | BridgeGuard | CounterRoute | TargetedCounterPressure | TacticalDefense |
+| --- | --- | --- | --- | --- |
+| `default` | L / W | L / L | L / L | L / W |
+| `wide_sources` | L / W | L / L | L / L | L / W |
+| `contested_lanes` | L / W | L / W | L / W | L / W |
+| `forked_bridges` | L / L | L / W | L / W | L / W |
+| `center_cross` | L / L | L / W | L / L | L / W |
+| `neutral_bridge` (diagnostic) | L / W | L / L | L / L | L / W |
+
+Every defender win is as Noise, by horizon scoring. TargetedCounterPressure's loss as Noise on `center_cross` is the only Source capture.
+
+### What this shows, and what it does not
+
+- The lock reduces going in circles. **It does not remove it.** Agents can still cycle through two or more contested edges, and defensive agents do so for almost half of a game.
+- A stricter trial rule, where no ROUTE may recreate an earlier position, cut the 40 defender-versus-Greedy cases to 1.3 repeated turns per game. It still produced only one Source capture, so repetition is not the only reason those games are indecisive. It is not in the game. Reproduce it with `.macp/projects/rna-claude-code/trials/20261231_repeat_rule_trial.py --rule no-repeat`.
+- Ten openings on one map is a small sample, and the configured suite has one run per case. None of this measures how the rule feels to people.
+
+| File | Git blob ID |
+| --- | --- |
+| `nxs_go.py` | `cb9e3cbc73cb7f426e99a52af73c57f5627c9b5a` |
+| `nxs_go_ai.py` | `72a3b939be0e350999ab9362edd987de6dd3952d` |
+| `scripts/benchmark_agents.py` | `ff46b3a13cbdb65f47469d80e7656dbea4f366d5` |
+
 ## Corrected Baseline — 7 October 2026 (Unreleased)
+
+**Recorded before the one-turn route lock.** To reproduce these results, check out commit `eb4d0cf`.
 
 This run tested an **unreleased working tree** whose runtime files were then committed unchanged; the git blob IDs below identify that content in any checkout. It covered the runner's 24 existing ordered matchups on six map fixtures, with **one run per configuration**: 144 cases in total. This is the configured suite, not an exhaustive round-robin of every agent pair.
 

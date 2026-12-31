@@ -16,14 +16,17 @@ AI Arena rollouts disable undo/history recording and use lightweight state cloni
 - `step(action)`
 - `observation()`
 - `evaluate_position()`
+- `position_key()`: identifies the board, for counting repeated positions
 - `reset()`
 - `RandomAgent`
-- `GreedyIsolationAgent`
+- `GreedyIsolationAgent` (menu level Normal)
 - `SourceGuardAgent`
 - `BridgeGuardAgent`
 - `CounterRouteAgent`
 - `TargetedCounterPressureAgent`
 - `TacticalDefenseAgent`
+- `CasualAgent` (menu level Easy: 80% random legal moves, otherwise greedy)
+- `PulseAwareAgent` (menu level Hard: greedy, but judges each move by what an immediate enemy PULSE would cost)
 - `play_match(...)`
 
 ## Example
@@ -48,6 +51,16 @@ Run a focused defense-vs-greedy geometry probe:
 python scripts\benchmark_agents.py --suite defense --map contested_lanes --games 1 --max-turns 60
 ```
 
+Compare the computer levels from the game menu over varied games:
+
+```powershell
+python scripts\benchmark_agents.py --suite levels --games 10 --max-turns 60 --random-openings
+```
+
+`--random-openings` starts each game with two random SYNCH moves per side. Without it, deterministic agents replay the same game every time.
+
+A route is locked for one turn after it is placed. `legal_actions()` leaves out the locked edge, `observation()` reports it as `locked_edge`, and `step()` rejects it with the error `locked_edge`.
+
 Use `--map all` for broader sweeps, but expect 60-turn all-map runs to take longer as the map library grows.
 
 See [AI Benchmarks](AI_BENCHMARKS.md) for the historical results and their validity limits.
@@ -57,6 +70,8 @@ Turn-limit games report a structural evaluation:
 - score leader
 - Signal-vs-Noise margin
 - live nodes, routes, and Source connectivity
+
+Every benchmark line also reports `average_repeated_turns`: turns that ended in a position already seen in that game. A high number means the agents are going in circles.
 
 ## Agent State Integrity
 
