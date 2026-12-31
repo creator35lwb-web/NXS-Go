@@ -131,6 +131,8 @@ class Game:
         self.computer_player: str | None = None
         self.computer_level: str | None = None
         self.last_move: tuple[int, ...] = ()
+        # The edge routed on the last turn, which the next player may not re-route.
+        self.locked_edge: tuple[int, int] | None = None
         self._seed_sources()
 
     def _seed_sources(self) -> None:
@@ -215,6 +217,7 @@ class Game:
             "without breaking the chain back to your Source.",
         )
         self.last_move = (node.id,)
+        self.locked_edge = None
         self.after_action()
 
     def route_at(self, x: float, y: float) -> None:
@@ -232,6 +235,9 @@ class Game:
         if from_node is None:
             self.set_message("ROUTE needs at least one endpoint you own.", error=True)
             return
+        if self.is_locked(edge):
+            self.set_message("That route was just placed. It is locked for one turn.", error=True)
+            return
 
         self.route_edge(edge, from_node.id)
 
@@ -244,8 +250,15 @@ class Game:
         ]
         return min(endpoints, key=lambda node: distance((x, y), node.pos), default=None)
 
+    def is_locked(self, edge: Edge) -> bool:
+        """Whether the anti-loop rule protects this edge this turn.
+
+        Without it, two players can overwrite one contested route forever.
+        """
+        return self.locked_edge == edge_key(edge)
+
     def route_edge(self, edge: Edge, from_id: int) -> None:
-        """Point an edge away from an endpoint the current player owns."""
+        """Point an unlocked edge away from an endpoint the current player owns."""
         self.save_undo_state()
         to_id = edge.other(from_id)
         edge.route_owner = self.current_player
@@ -258,6 +271,7 @@ class Game:
             "bridges or weak opponent nodes where multiple routes can converge.",
         )
         self.last_move = (from_id, to_id)
+        self.locked_edge = edge_key(edge)
         self.after_action()
 
     def pulse(self) -> None:
@@ -310,6 +324,7 @@ class Game:
                 "whether a whole branch has lost its Source path.",
             )
         self.last_move = tuple(node.id for node in captured)
+        self.locked_edge = None
 
         self.after_action()
 
@@ -496,6 +511,7 @@ class Game:
                 "winner": self.winner,
                 "winner_reason": self.winner_reason,
                 "turn_count": self.turn_count,
+                "locked_edge": self.locked_edge,
                 "message": self.message,
                 "log": list(self.log),
                 "history": list(self.history),
@@ -516,6 +532,7 @@ class Game:
         self.winner = state["winner"]  # type: ignore[assignment]
         self.winner_reason = state["winner_reason"]  # type: ignore[assignment]
         self.turn_count = state["turn_count"]  # type: ignore[assignment]
+        self.locked_edge = state["locked_edge"]  # type: ignore[assignment]
         self.message = "Undid the last completed action."
         self.log = state["log"]  # type: ignore[assignment]
         self.history = state["history"]  # type: ignore[assignment]
@@ -607,6 +624,10 @@ def offer_download(path: Path) -> None:
 
     # Defined in web/page.html.
     platform.window.nxsSaveFile(path.name, path.read_text(encoding="utf-8"))  # type: ignore[attr-defined]
+
+
+def edge_key(edge: Edge) -> tuple[int, int]:
+    return min(edge.a, edge.b), max(edge.a, edge.b)
 
 
 def other_player(player: str) -> str:
@@ -888,6 +909,10 @@ def draw_graph(
             if node.active:
                 pygame.draw.circle(screen, TEXT, node.pos, NODE_RADIUS + 12, 2)
 
+    if can_act and game.selected_action == ACTION_ROUTE:
+        for edge in game.edges:
+            if game.is_locked(edge):
+                draw_lock(screen, game, edge)
     if aiming and placing:
         draw_synch_cursor(screen, game, fonts["small"], pointer)
     if hovered_edge is not None:
@@ -973,7 +998,20 @@ def route_edge_is_available(game: Game, edge: Edge) -> bool:
         b_node = game.node_by_id(edge.b)
     except KeyError:
         return False
+    if game.is_locked(edge):
+        return False
     return a_node.owner == game.current_player or b_node.owner == game.current_player
+
+
+def draw_lock(screen: pygame.Surface, game: Game, edge: Edge) -> None:
+    """Mark the route that the anti-loop rule protects this turn."""
+    a = game.node_by_id(edge.a).pos
+    b = game.node_by_id(edge.b).pos
+    x, y = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2
+    pygame.draw.circle(screen, PANEL, (x, y), 15)
+    pygame.draw.circle(screen, INVALID, (x, y), 15, 2)
+    pygame.draw.rect(screen, INVALID, pygame.Rect(x - 6, y - 1, 12, 8), border_radius=2)
+    pygame.draw.arc(screen, INVALID, pygame.Rect(x - 4, y - 8, 9, 13), 0, math.pi, 2)
 
 
 def draw_edge_inspector(
@@ -988,11 +1026,16 @@ def draw_edge_inspector(
     if start is None:
         return
     target = game.node_by_id(edge.other(start.id))
-    draw_arrow(screen, game.owner_color(game.current_player), start.pos, target.pos, width=5)
+    locked = game.is_locked(edge)
+    color = INVALID if locked else GOLD
+    if not locked:
+        draw_arrow(screen, game.owner_color(game.current_player), start.pos, target.pos, width=5)
     for node in (start, target):
         radius = depth_radius(NODE_RADIUS, visual_depth(game, node_depth(node))) + 7
-        pygame.draw.circle(screen, GOLD, node.pos, radius, 2)
-    if target.owner == start.owner:
+        pygame.draw.circle(screen, color, node.pos, radius, 2)
+    if locked:
+        text = "Locked for one turn: it was just routed"
+    elif target.owner == start.owner:
         text = "Adds 1 defense to the node it leaves"
     else:
         incoming, defense = pressure_after_route(game, edge, target.id)
@@ -1002,7 +1045,7 @@ def draw_edge_inspector(
     tooltip.midbottom = (pointer[0], pointer[1] - POINTER_LABEL_GAP)
     tooltip.clamp_ip(pygame.Rect(0, BOARD_TOP, WIDTH, BOARD_BOTTOM - BOARD_TOP))
     pygame.draw.rect(screen, (20, 25, 36), tooltip, border_radius=6)
-    pygame.draw.rect(screen, GOLD, tooltip, 1, border_radius=6)
+    pygame.draw.rect(screen, color, tooltip, 1, border_radius=6)
     draw_text(screen, font, text, (tooltip.x + 12, tooltip.y + 5), TEXT)
 
 
@@ -1096,6 +1139,7 @@ def draw_help_overlay(
             (
                 "SYNCH: add a node inside the shaded area.",
                 "ROUTE: pick a line touching your node to aim an arrow along it.",
+                "A new arrow is locked for one turn, so nobody can flip it straight back.",
                 "PULSE: capture every enemy node with more arrows coming in than going out.",
                 "A Source has 2 extra defense. Nodes cut off from their Source go dark.",
                 f"After {HORIZON_TURNS} turns, the stronger network wins.",

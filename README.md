@@ -19,7 +19,7 @@ Human playtest status: **controlled local hotseat feedback wanted**.
 The first playable prototype focuses on the core loop:
 
 1. **SYNCH**: place a node near your living network.
-2. **ROUTE**: direct flow along an edge.
+2. **ROUTE**: direct flow along an edge. A new route is locked for one turn.
 3. **PULSE**: resolve route pressure and capture overloaded opponent nodes.
 4. **Isolation check**: disconnected branches go dark.
 
@@ -160,13 +160,13 @@ Run a focused defense-vs-greedy geometry probe:
 python scripts\benchmark_agents.py --suite defense --map contested_lanes --games 1 --max-turns 60
 ```
 
-The current AI task is to evaluate the corrected defensive-agent baseline after fixing a route-state mutation bug in agent selection.
+The current AI task is to decide whether the one-turn route lock is enough. It reduces repeated positions, but defensive agents still go in circles. See the [route-lock baseline](docs/AI_BENCHMARKS.md#route-lock-baseline--31-december-2026-unreleased).
 
 Turn-limit benchmark games include structural score leaders so experiments still produce evidence when no Source is isolated.
 
 Historical matches involving `BridgeGuardAgent`, `CounterRouteAgent`, `TargetedCounterPressureAgent`, or `TacticalDefenseAgent` are confounded: choosing an action could erase live routes for both players. Their old results cannot establish defensive strength, geometry effects, or the need for new mechanics. See the [benchmark validity notice](docs/AI_BENCHMARKS.md#benchmark-validity-notice).
 
-The unreleased implementation now probes connectivity without changing the live game. A [corrected baseline](docs/AI_BENCHMARKS.md#corrected-baseline--7-october-2026-unreleased) records one run per configured matchup and map, with state-preservation and replay checks. Its outcomes vary by agent, map, and seat; broader comparisons and human playtests are still needed before drawing balance conclusions.
+The unreleased implementation now probes connectivity without changing the live game. A [corrected baseline](docs/AI_BENCHMARKS.md#corrected-baseline--7-october-2026-unreleased) records one run per configured matchup and map under the earlier rules, with state-preservation and replay checks. Its outcomes vary by agent, map, and seat; broader comparisons and human playtests are still needed before drawing balance conclusions.
 
 The AI Arena is designed for CPU-first development. Focused benchmarks do not require a GPU.
 

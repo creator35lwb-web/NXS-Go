@@ -37,13 +37,19 @@ Build from Source -> route pressure into weak nodes -> capture bridges -> trigge
 - The horizon makes delay costly: if no Source falls, structure decides.
 - Dense clusters can hide bridges. Use tilt and hover inspection before choosing ROUTE.
 
-## Two Rules Players Often Miss
+## Three Rules Players Often Miss
 
 ### One route per edge
 
 Edges form automatically between any two living nodes within 150 pixels, including your nodes and your opponent's. Each edge holds one route at most. Your ROUTE arrow starts at your end of the edge (if you own both ends, at the end nearer your click), and it replaces whatever route the edge already had, including your opponent's.
 
 That makes an edge between your node and an opponent's node contested ground. PULSE captures a node when its incoming routes outnumber its exits (the routes its owner points out of it), and a Source counts as two extra exits. So overwriting your opponent's arrow on a contested edge swings pressure both ways: your node gains an exit and sheds an incoming route, while their node loses an exit and takes an incoming route.
+
+### A new route is locked for one turn
+
+After you place a route, nobody can change that edge on the next turn. A lock marks it while ROUTE is selected. Any action unlocks it, but if that action is another ROUTE, the newly routed edge is locked instead.
+
+So you cannot flip your opponent's arrow straight back. Answer somewhere else: add an exit to the threatened node, build a second connection, or start a threat of your own.
 
 ### Every living node needs space
 

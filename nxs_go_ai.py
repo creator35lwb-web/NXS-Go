@@ -104,6 +104,7 @@ class NXSGoEnv:
         env.game.winner_reason = game.winner_reason
         env.game.turn_count = game.turn_count
         env.game.message = game.message
+        env.game.locked_edge = game.locked_edge
         return env
 
     def _prepare_game_for_arena(self) -> None:
@@ -115,6 +116,7 @@ class NXSGoEnv:
     def observation(self) -> dict[str, Any]:
         return {
             "current_player": self.game.current_player,
+            "locked_edge": self.game.locked_edge,
             "winner": self.game.winner,
             "nodes": [
                 {
@@ -234,15 +236,10 @@ class NXSGoEnv:
             edge = self._valid_route_edge(action, actor)
             if edge is None:
                 info["error"] = "invalid_edge"
+            elif self.game.is_locked(edge):
+                info["error"] = "locked_edge"
             else:
-                edge.route_owner = actor
-                edge.from_id = int(action["from_id"])
-                edge.to_id = int(action["to_id"])
-                self.game.add_event(
-                    f"{actor} AI ROUTE {edge.from_id}->{edge.to_id}.",
-                    "Agent selected a legal route action through the formal AI arena.",
-                )
-                self.game.after_action()
+                self.game.route_edge(edge, int(action["from_id"]))
         elif kind == ACTION_PULSE:
             self.game.pulse()
         else:
@@ -283,6 +280,8 @@ class NXSGoEnv:
     def _legal_route_actions(self, player: str) -> list[Action]:
         actions: list[Action] = []
         for edge in self.game.edges:
+            if self.game.is_locked(edge):
+                continue
             a_node = self.game.node_by_id(edge.a)
             b_node = self.game.node_by_id(edge.b)
             if a_node.owner == player:
@@ -344,6 +343,19 @@ class NXSGoEnv:
 
     def evaluate_player(self, player: str) -> float:
         return self.game.evaluate_player(player)
+
+    def position_key(self) -> tuple[Any, ...]:
+        """Identify the board alone, so callers can count repeated positions."""
+        return (
+            tuple((node.id, node.owner, node.active) for node in self.game.nodes),
+            tuple(
+                sorted(
+                    (edge.a, edge.b, edge.route_owner, edge.from_id)
+                    for edge in self.game.edges
+                    if edge.route_owner is not None
+                )
+            ),
+        )
 
     def evaluate_position(self) -> dict[str, Any]:
         return self.game.evaluate_position()
@@ -866,22 +878,34 @@ def play_match(
     max_turns: int = 120,
     env: NXSGoEnv | None = None,
     map_variant: str = "default",
+    opening_seed: int | None = None,
 ) -> dict[str, Any]:
+    """Play one game. ``opening_seed`` starts it with two random SYNCH moves each."""
     arena = env or NXSGoEnv(map_variant=map_variant)
     arena.reset()
+    if opening_seed is not None:
+        rng = random.Random(opening_seed)
+        for _ in range(4):
+            arena.step(rng.choice(arena._legal_synch_actions(arena.game.current_player)))
     agents = {PLAYER_SIGNAL: signal_agent, PLAYER_NOISE: noise_agent}
-    turns = 0
+    turns = arena.game.turn_count
+    seen = {arena.position_key()}
+    repeated_turns = 0
 
     while not arena.game.winner and turns < max_turns:
         actor = arena.game.current_player
         action = agents[actor].choose_action(arena)
         arena.step(action)
         turns += 1
+        position = arena.position_key()
+        repeated_turns += position in seen
+        seen.add(position)
 
     return {
         "winner": arena.game.winner,
         "winner_reason": arena.game.winner_reason,
         "turns": turns,
+        "repeated_turns": repeated_turns,
         "turn_limit_reached": arena.game.winner is None and turns >= max_turns,
         "stats": {owner: arena.game.player_stats(owner) for owner in PLAYERS},
         "evaluation": arena.evaluate_position(),

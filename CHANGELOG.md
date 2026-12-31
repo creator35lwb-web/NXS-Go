@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Rule change:** a new route is now locked for one turn, so players can no longer flip the same arrow back and forth forever. The board marks the locked route, and AI agents follow the same rule. Benchmarks recorded before this change used the old rule.
+- Added a baseline for the new rule, repeated-turn counts in benchmark output, a `levels` benchmark suite for the computer levels, and `--random-openings`.
 - Added a browser version for phones and desktops, with a script to build it and a ready-made workflow for publishing it to GitHub Pages.
 - Replaced the top buttons and bottom panel with a sidebar of large buttons, so the whole game can be played by touch. Undo, History, Help, Menu, and Save no longer need a keyboard.
 - Moves now happen when the mouse button or finger lifts, so players can drag to aim or cancel.

@@ -13,9 +13,11 @@ if str(ROOT) not in sys.path:
 from nxs_go import PLAYER_NOISE, PLAYER_SIGNAL
 from nxs_go_ai import (
     BridgeGuardAgent,
+    CasualAgent,
     CounterRouteAgent,
     GreedyIsolationAgent,
     MAP_VARIANTS,
+    PulseAwareAgent,
     RandomAgent,
     SourceGuardAgent,
     TargetedCounterPressureAgent,
@@ -39,6 +41,10 @@ def build_agent(name: str, seed: int):
         return TargetedCounterPressureAgent()
     if name == "tactical":
         return TacticalDefenseAgent()
+    if name == "casual":
+        return CasualAgent(seed=seed)
+    if name == "hard":
+        return PulseAwareAgent()
     raise ValueError(f"unknown agent: {name}")
 
 
@@ -48,11 +54,13 @@ def run_series(
     games: int,
     max_turns: int,
     map_variant: str,
+    random_openings: bool = False,
 ) -> dict[str, object]:
     winners: Counter[str] = Counter()
     reasons: Counter[str] = Counter()
     leaders: Counter[str] = Counter()
     total_turns = 0
+    repeated_turns = 0
     turn_limits = 0
     total_margin = 0.0
 
@@ -62,6 +70,7 @@ def run_series(
             build_agent(noise_name, seed=10_000 + idx),
             max_turns=max_turns,
             map_variant=map_variant,
+            opening_seed=idx if random_openings else None,
         )
         winner = result["winner"] or "TurnLimit"
         winners[winner] += 1
@@ -70,6 +79,7 @@ def run_series(
         leaders[str(evaluation["leader"])] += 1
         total_margin += float(evaluation["margin"])
         total_turns += int(result["turns"])
+        repeated_turns += int(result["repeated_turns"])
         if result["turn_limit_reached"]:
             turn_limits += 1
 
@@ -83,6 +93,7 @@ def run_series(
         "score_leaders": dict(leaders),
         "turn_limits": turn_limits,
         "average_turns": round(total_turns / games, 2),
+        "average_repeated_turns": round(repeated_turns / games, 2),
         "average_signal_margin": round(total_margin / games, 2),
     }
 
@@ -98,6 +109,16 @@ def build_matchups(suite: str) -> list[tuple[str, str]]:
             ("greedy", "targeted"),
             ("tactical", "greedy"),
             ("greedy", "tactical"),
+        ]
+    if suite == "levels":
+        # The computer levels offered in the game menu; greedy is Normal.
+        return [
+            ("hard", "hard"),
+            ("hard", "greedy"),
+            ("greedy", "hard"),
+            ("greedy", "greedy"),
+            ("casual", "greedy"),
+            ("greedy", "casual"),
         ]
     return [
         ("random", "greedy"),
@@ -133,7 +154,7 @@ def main() -> None:
     parser.add_argument("--max-turns", type=int, default=40)
     parser.add_argument(
         "--suite",
-        choices=("all", "defense"),
+        choices=("all", "defense", "levels"),
         default="all",
         help="Benchmark matchup suite.",
     )
@@ -143,13 +164,25 @@ def main() -> None:
         default="default",
         help="Benchmark map variant.",
     )
+    parser.add_argument(
+        "--random-openings",
+        action="store_true",
+        help="Start each game with two random SYNCH moves per side, seeded by game number.",
+    )
     args = parser.parse_args()
 
     matchups = build_matchups(args.suite)
     maps = MAP_VARIANTS if args.map == "all" else (args.map,)
     for map_variant in maps:
         for signal_name, noise_name in matchups:
-            result = run_series(signal_name, noise_name, args.games, args.max_turns, map_variant)
+            result = run_series(
+                signal_name,
+                noise_name,
+                args.games,
+                args.max_turns,
+                map_variant,
+                args.random_openings,
+            )
             print(json.dumps(result, sort_keys=True))
 
 

@@ -68,6 +68,7 @@ Open a GitHub issue using the **Human Playtest Feedback** template and answer:
 - Did you understand why a node was captured?
 - Did you understand why a branch went dark?
 - Did ROUTE feel useful?
+- Did the one-turn lock on a new route make sense, and did the game still feel like it was going in circles?
 - Did PULSE feel satisfying or unclear?
 - Did the 2.5D tilt help readability?
 - Did either player want a rematch?

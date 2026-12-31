@@ -297,6 +297,10 @@ class ComputerOpponentTests(unittest.TestCase):
                 app.game.selected_action = action
                 for pointer in (None, BOARD_SPOT, (152, 380)):
                     draw_game(screen, app.game, fonts, pointer)
+            app.game.add_node(270, 380, PLAYER_SIGNAL)
+            app.game.selected_action = ACTION_ROUTE
+            for app.game.locked_edge in (None, (0, 2)):
+                draw_game(screen, app.game, fonts, (200, 380))
             app.game.show_history = True
             app.game.winner = PLAYER_SIGNAL
             app.draw(screen, fonts)
