@@ -75,24 +75,36 @@ class NXSGoEnv:
         return self.observation()
 
     def clone(self) -> "NXSGoEnv":
-        cloned = NXSGoEnv(self.synch_angles, self.max_synch_actions, self.map_variant)
-        cloned.game.nodes = [
+        return NXSGoEnv.from_game(
+            self.game, self.synch_angles, self.max_synch_actions, self.map_variant
+        )
+
+    @classmethod
+    def from_game(
+        cls,
+        game: Game,
+        synch_angles: int = 8,
+        max_synch_actions: int = 24,
+        map_variant: str = "default",
+    ) -> "NXSGoEnv":
+        """Copy a live game into an independent arena, leaving the game untouched."""
+        env = cls(synch_angles, max_synch_actions, map_variant)
+        env.game.nodes = [
             Node(node.id, node.x, node.y, node.owner, node.is_source, node.active)
-            for node in self.game.nodes
+            for node in game.nodes
         ]
-        cloned.game.edges = [
+        env.game.edges = [
             Edge(edge.a, edge.b, edge.route_owner, edge.from_id, edge.to_id)
-            for edge in self.game.edges
+            for edge in game.edges
         ]
-        cloned.game.next_node_id = self.game.next_node_id
-        cloned.game.current_player = self.game.current_player
-        cloned.game.selected_action = self.game.selected_action
-        cloned.game.winner = self.game.winner
-        cloned.game.winner_reason = self.game.winner_reason
-        cloned.game.turn_count = self.game.turn_count
-        cloned.game.message = self.game.message
-        cloned._prepare_game_for_arena()
-        return cloned
+        env.game.next_node_id = game.next_node_id
+        env.game.current_player = game.current_player
+        env.game.selected_action = game.selected_action
+        env.game.winner = game.winner
+        env.game.winner_reason = game.winner_reason
+        env.game.turn_count = game.turn_count
+        env.game.message = game.message
+        return env
 
     def _prepare_game_for_arena(self) -> None:
         self.game.show_help = False
@@ -786,6 +798,66 @@ class TacticalDefenseAgent(BridgeGuardAgent):
         if source is None:
             return 0
         return len(env.game.connected_owned_ids(source.id, actor))
+
+
+class CasualAgent:
+    """Beginner opponent: usually a random legal move, sometimes a greedy one."""
+
+    name = "casual"
+
+    def __init__(self, seed: int | None = None, blunder_rate: float = 0.8) -> None:
+        self.rng = random.Random(seed)
+        self.blunder_rate = blunder_rate
+        self.greedy = GreedyIsolationAgent(max_evaluated_actions=40)
+
+    def choose_action(self, env: NXSGoEnv) -> Action:
+        if self.rng.random() < self.blunder_rate:
+            actions = env.legal_actions()
+            if actions:
+                return self.rng.choice(actions)
+        return self.greedy.choose_action(env)
+
+
+class PulseAwareAgent(GreedyIsolationAgent):
+    """Greedy play that first checks what the opponent's next PULSE would cost."""
+
+    name = "pulse_aware"
+
+    def choose_action(self, env: NXSGoEnv) -> Action:
+        actor = env.game.current_player
+        best_action: Action = {"type": ACTION_PULSE}
+        best_score = float("-inf")
+        for action in self._candidate_actions(env):
+            trial = env.clone()
+            result = trial.step(action)
+            if result.done:
+                score = result.reward
+            else:
+                score = self._outlook(trial, actor) + self._bridge_pressure_bonus(trial, actor)
+            if score > best_score:
+                best_score = score
+                best_action = action
+        return best_action
+
+    def _outlook(self, env: NXSGoEnv, actor: str) -> float:
+        """Value a position by its worse case: as it stands, or after a reply PULSE."""
+        now = env.evaluate_player(actor)
+        reply = env.clone()
+        result = reply.step({"type": ACTION_PULSE})
+        if reply.game.winner_reason == "source isolation":
+            return -result.reward
+        return min(now, reply.evaluate_player(actor))
+
+
+def build_opponent(level: str) -> Agent:
+    """Create the computer player for a difficulty level offered in the game menu."""
+    if level == "easy":
+        return CasualAgent()
+    if level == "normal":
+        return GreedyIsolationAgent()
+    if level == "hard":
+        return PulseAwareAgent()
+    raise ValueError(f"unknown computer level: {level}")
 
 
 def play_match(

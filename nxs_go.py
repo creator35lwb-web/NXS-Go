@@ -23,6 +23,7 @@ BOARD_BOTTOM = HEIGHT - 122
 MIN_VIEW_TILT = 0.25
 MAX_VIEW_TILT = 1.0
 VIEW_TILT_STEP = 0.075
+COMPUTER_DELAY_MS = 600
 
 BG = (12, 15, 22)
 PANEL = (23, 28, 40)
@@ -52,6 +53,14 @@ ACTION_ICONS = {
     ACTION_ROUTE: "->",
     ACTION_PULSE: "!",
 }
+
+# Computer levels, weakest first. ``None`` is two players on one machine.
+GAME_MODES: tuple[tuple[str | None, str, str], ...] = (
+    (None, "2 Players", "Share this computer and take turns."),
+    ("easy", "Computer: Easy", "Mostly plays random moves. Good for learning."),
+    ("normal", "Computer: Normal", "Attacks hard but ignores your next PULSE."),
+    ("hard", "Computer: Hard", "Attacks while guarding against your next PULSE."),
+)
 
 
 @dataclass
@@ -107,6 +116,9 @@ class Game:
         self.saved_history_path: str | None = None
         self.record_undo = True
         self.record_history = True
+        self.computer_player: str | None = None
+        self.computer_level: str | None = None
+        self.last_move: tuple[int, ...] = ()
         self._seed_sources()
 
     def _seed_sources(self) -> None:
@@ -173,6 +185,9 @@ class Game:
             return False, "SYNCH must connect to your living network."
         return True, "SYNCH ready."
 
+    def is_computer_turn(self) -> bool:
+        return self.winner is None and self.current_player == self.computer_player
+
     def synch(self, x: float, y: float) -> None:
         ok, reason = self.valid_synch_position(x, y, self.current_player)
         if not ok:
@@ -187,6 +202,7 @@ class Game:
             "so it stayed alive through Source connectivity. Good SYNCH moves extend reach "
             "without breaking the chain back to your Source.",
         )
+        self.last_move = (node.id,)
         self.after_action()
 
     def route_at(self, x: float, y: float) -> None:
@@ -206,12 +222,16 @@ class Game:
             self.set_message("ROUTE needs at least one endpoint you own.", error=True)
             return
 
-        self.save_undo_state()
         # Route from the owned endpoint closest to the click toward the other endpoint.
         from_node = min(endpoints, key=lambda node: distance((x, y), node.pos))
-        to_id = edge.other(from_node.id)
+        self.route_edge(edge, from_node.id)
+
+    def route_edge(self, edge: Edge, from_id: int) -> None:
+        """Point an edge away from an endpoint the current player owns."""
+        self.save_undo_state()
+        to_id = edge.other(from_id)
         edge.route_owner = self.current_player
-        edge.from_id = from_node.id
+        edge.from_id = from_id
         edge.to_id = to_id
         self.add_event(
             f"{self.current_player} ROUTE {edge.from_id}->{edge.to_id}.",
@@ -219,6 +239,7 @@ class Game:
             "Routes are intention: they do not win alone, but they prepare pressure. Look for "
             "bridges or weak opponent nodes where multiple routes can converge.",
         )
+        self.last_move = (from_id, to_id)
         self.after_action()
 
     def pulse(self) -> None:
@@ -270,6 +291,7 @@ class Game:
                 "were cleared so the new topology can be recalculated. After a capture, check "
                 "whether a whole branch has lost its Source path.",
             )
+        self.last_move = tuple(node.id for node in captured)
 
         self.after_action()
 
@@ -401,7 +423,6 @@ class Game:
             return
         self.add_log(summary)
         self.history.append(f"{summary} {explanation}")
-        self.history = self.history[-40:]
 
     def player_stats(self, owner: str) -> dict[str, int | bool]:
         live_nodes = [node for node in self.active_nodes() if node.owner == owner]
@@ -477,10 +498,17 @@ class Game:
         self.message = "Undid the last completed action."
         self.log = state["log"]  # type: ignore[assignment]
         self.history = state["history"]  # type: ignore[assignment]
+        self.last_move = ()
         self.add_event(
             "Undo restored previous state.",
             "The last completed action was reversed so players can recover from misclicks.",
         )
+
+    def undo_turn(self) -> None:
+        """Undo one action, or back to the human's last turn against the computer."""
+        self.undo()
+        while self.is_computer_turn() and self.undo_stack:
+            self.undo()
 
     def save_history(self) -> Path:
         history_dir = Path("history")
@@ -492,6 +520,8 @@ class Game:
             "# NXS-Go Session History",
             "",
             f"Saved: {datetime.now().isoformat(timespec='seconds')}",
+            "",
+            f"Mode: {mode_label(self.computer_level)}",
             "",
             f"Turns played: {self.turn_count}/{HORIZON_TURNS}",
             "",
@@ -534,11 +564,17 @@ class Game:
         return path
 
     def reset(self) -> None:
+        player, level = self.computer_player, self.computer_level
         self.__init__()
+        self.computer_player, self.computer_level = player, level
 
     def adjust_view_tilt(self, delta: float) -> None:
         self.view_tilt = max(MIN_VIEW_TILT, min(MAX_VIEW_TILT, self.view_tilt + delta))
         self.message = f"View tilt {int(self.view_tilt * 100)}%. Use [ or ] to adjust."
+
+
+def mode_label(level: str | None) -> str:
+    return next(label for key, label, _ in GAME_MODES if key == level)
 
 
 def other_player(player: str) -> str:
@@ -605,6 +641,15 @@ def draw_text(
     surface.blit(font.render(text, True, color), pos)
 
 
+def fit_text(font: pygame.font.Font, text: str, max_width: int) -> str:
+    """Shorten text with an ellipsis so it never runs into the next column."""
+    if font.size(text)[0] <= max_width:
+        return text
+    while text and font.size(text + "...")[0] > max_width:
+        text = text[:-1]
+    return text.rstrip() + "..."
+
+
 def draw_button(
     surface: pygame.Surface,
     font: pygame.font.Font,
@@ -651,9 +696,16 @@ def draw_top_bar(screen: pygame.Surface, game: Game, fonts: dict[str, pygame.fon
         (185, 17),
         GOLD,
     )
-    turn_label = "Game complete" if game.winner else f"{game.current_player}'s move"
+    if game.winner:
+        turn_label = "Game complete"
+    elif game.is_computer_turn():
+        turn_label = "Computer thinking"
+    elif game.computer_player:
+        turn_label = "Your move"
+    else:
+        turn_label = f"{game.current_player}'s move"
     draw_text(screen, fonts["small"], turn_label, (22, 48), color)
-    draw_text(screen, fonts["small"], game.message, (185, 43), MUTED)
+    draw_text(screen, fonts["small"], fit_text(fonts["small"], game.message, 490), (185, 43), MUTED)
 
     for idx, action in enumerate(ACTIONS):
         rect = pygame.Rect(685 + idx * 112, 16, 102, 36)
@@ -670,7 +722,12 @@ def draw_graph(
     fonts: dict[str, pygame.font.Font],
 ) -> None:
     mouse_pos = pygame.mouse.get_pos()
-    hovered_edge = game.edge_at(*mouse_pos) if BOARD_TOP <= mouse_pos[1] <= BOARD_BOTTOM else None
+    can_act = not (game.winner or game.is_computer_turn())
+    aiming = can_act and BOARD_TOP <= mouse_pos[1] <= BOARD_BOTTOM
+    placing = game.selected_action == ACTION_SYNCH
+    hovered_edge = game.edge_at(*mouse_pos) if aiming and not placing else None
+    if can_act and placing:
+        draw_synch_reach(screen, game)
     focus_route = game.selected_action == ACTION_ROUTE and hovered_edge is not None
     focus_pulse = game.selected_action == ACTION_PULSE
 
@@ -741,8 +798,49 @@ def draw_graph(
                 label_surf = pygame.font.SysFont("Segoe UI", 13, bold=True).render(label, True, ring_color)
                 screen.blit(label_surf, (node.pos[0] - label_surf.get_width() // 2, node.pos[1] - radius - 24))
 
+    if game.computer_player and not game.is_computer_turn():
+        for node_id in game.last_move:
+            node = game.node_by_id(node_id)
+            if node.active:
+                pygame.draw.circle(screen, TEXT, node.pos, NODE_RADIUS + 12, 2)
+
+    if aiming and placing:
+        draw_synch_cursor(screen, game, fonts["small"], mouse_pos)
     if hovered_edge is not None:
         draw_edge_inspector(screen, game, fonts["small"], hovered_edge)
+
+
+def draw_synch_reach(screen: pygame.Surface, game: Game) -> None:
+    """Shade the area the current player's network can reach with SYNCH."""
+    reach = pygame.Surface((WIDTH, BOARD_BOTTOM - BOARD_TOP), pygame.SRCALPHA)
+    tint = (*game.owner_color(game.current_player), 26)
+    for node in game.active_nodes():
+        if node.owner == game.current_player:
+            center = (node.pos[0], node.pos[1] - BOARD_TOP)
+            pygame.draw.circle(reach, tint, center, CONNECTION_RADIUS)
+    screen.blit(reach, (0, BOARD_TOP))
+
+
+def draw_synch_cursor(
+    screen: pygame.Surface,
+    game: Game,
+    font: pygame.font.Font,
+    mouse_pos: tuple[int, int],
+) -> None:
+    """Preview the node under the cursor, or say why it cannot go there."""
+    ok, reason = game.valid_synch_position(*mouse_pos, game.current_player)
+    color = VALID if ok else INVALID
+    if ok:
+        for node in game.active_nodes():
+            if distance(mouse_pos, node.pos) <= CONNECTION_RADIUS:
+                pygame.draw.line(screen, color, mouse_pos, node.pos, 1)
+    else:
+        label = font.render(reason, True, color)
+        rect = label.get_rect(midbottom=(mouse_pos[0], mouse_pos[1] - NODE_RADIUS - 6))
+        rect.clamp_ip(pygame.Rect(0, BOARD_TOP, WIDTH, BOARD_BOTTOM - BOARD_TOP))
+        pygame.draw.rect(screen, (20, 25, 36), rect.inflate(12, 6), border_radius=6)
+        screen.blit(label, rect)
+    pygame.draw.circle(screen, color, mouse_pos, NODE_RADIUS, 2)
 
 
 def draw_status_panel(
@@ -755,10 +853,10 @@ def draw_status_panel(
     pygame.draw.line(screen, (50, 60, 80), (0, HEIGHT - 122), (WIDTH, HEIGHT - 122), 2)
 
     draw_text(screen, fonts["body"], "Selected Action", (22, HEIGHT - 105), TEXT)
-    draw_text(screen, fonts["small"], action_hint(game.selected_action), (22, HEIGHT - 78), MUTED)
-    horizon = f"Turn {game.turn_count}/{HORIZON_TURNS}. Tilt [/] {int(game.view_tilt * 100)}%. H help. E history."
+    draw_text(screen, fonts["small"], fit_text(fonts["small"], action_hint(game.selected_action), 475), (22, HEIGHT - 78), MUTED)
+    horizon = f"Turn {game.turn_count}/{HORIZON_TURNS}. Tilt [/] {int(game.view_tilt * 100)}%. {mode_label(game.computer_level)}."
     draw_text(screen, fonts["small"], horizon, (22, HEIGHT - 52), MUTED)
-    draw_text(screen, fonts["small"], "Use top buttons or keys 1/2/3 to choose actions.", (22, HEIGHT - 29), MUTED)
+    draw_text(screen, fonts["small"], "1/2/3 choose action. U undo. H help. E history. M change mode.", (22, HEIGHT - 29), MUTED)
 
     draw_advantage(screen, game, fonts, 515, HEIGHT - 107)
 
@@ -767,7 +865,8 @@ def draw_status_panel(
     pygame.draw.rect(screen, (70, 80, 101), history_rect, 1, border_radius=6)
     draw_text(screen, fonts["body"], "Event Log - click for history", (824, HEIGHT - 104), TEXT)
     for i, item in enumerate(reversed(game.log[-4:])):
-        draw_text(screen, fonts["small"], item, (810, HEIGHT - 74 + i * 21), MUTED)
+        line = fit_text(fonts["small"], item, WIDTH - 824 - 14)
+        draw_text(screen, fonts["small"], line, (824, HEIGHT - 77 + i * 18), MUTED)
 
 
 def draw_advantage(
@@ -781,8 +880,8 @@ def draw_advantage(
     for idx, owner in enumerate(PLAYERS):
         stats = game.player_stats(owner)
         color = game.owner_color(owner)
-        status = "Source connected" if stats["source_connected"] else "Source dark"
-        text = f"{owner}: {stats['live_nodes']} live nodes, {stats['routes']} routes, {status}"
+        status = "Source alive" if stats["source_connected"] else "Source dark"
+        text = f"{owner}: {stats['live_nodes']} nodes, {stats['routes']} routes, {status}"
         draw_text(screen, fonts["small"], text, (x, y + 27 + idx * 24), color)
 
 
@@ -854,12 +953,14 @@ def draw_edge_inspector(
         if len(owned) == 1:
             from_node = owned[0]
             draw_arrow(screen, game.owner_color(game.current_player), from_node.pos, target.pos, width=5)
-            incoming, defense = pulse_pressure(game, target.id, game.current_player)
-            text = f"Route {from_node.id}->{target.id}  target pulse {incoming + 1}>{defense}"
+            incoming, defense = pressure_after_route(game, edge, target.id)
+            outcome = "PULSE would capture" if incoming > defense else "not enough yet"
+            text = f"After this route: pressure {incoming}, defense {defense} - {outcome}"
         else:
             text = "Both endpoints owned. Click closer to choose route direction."
-        tooltip = pygame.Rect(0, 0, 360, 30)
+        tooltip = pygame.Rect(0, 0, font.size(text)[0] + 20, 30)
         tooltip.center = (midpoint[0], max(BOARD_TOP + 24, midpoint[1] - 34))
+        tooltip.clamp_ip(pygame.Rect(0, BOARD_TOP, WIDTH, BOARD_BOTTOM - BOARD_TOP))
         pygame.draw.rect(screen, (20, 25, 36), tooltip, border_radius=6)
         pygame.draw.rect(screen, color, tooltip, 1, border_radius=6)
         draw_text(screen, font, text, (tooltip.x + 10, tooltip.y + 7), TEXT)
@@ -881,6 +982,19 @@ def pulse_pressure(game: Game, node_id: int, attacker: str) -> tuple[int, int]:
     return incoming, outgoing + (2 if node.is_source else 0)
 
 
+def pressure_after_route(game: Game, edge: Edge, target_id: int) -> tuple[int, int]:
+    """Pressure and defense on an enemy node if the current player takes this edge.
+
+    An edge holds one route, so taking it can also remove one of the target's exits.
+    """
+    incoming, defense = pulse_pressure(game, target_id, game.current_player)
+    if edge.route_owner != game.current_player:
+        incoming += 1
+        if edge.route_owner is not None and edge.from_id == target_id:
+            defense -= 1
+    return incoming, defense
+
+
 def draw_game_over_overlay(
     screen: pygame.Surface,
     game: Game,
@@ -889,10 +1003,15 @@ def draw_game_over_overlay(
     card = pygame.Rect(WIDTH // 2 - 255, BOARD_TOP + 22, 510, 96)
     pygame.draw.rect(screen, (20, 25, 36), card, border_radius=8)
     pygame.draw.rect(screen, GOLD, card, 2, border_radius=8)
-    title = "No one wins" if game.winner == "No one" else f"{game.winner} wins"
+    if game.winner == "No one":
+        title = "No one wins"
+    elif game.computer_player:
+        title = "Computer wins" if game.winner == game.computer_player else "You win"
+    else:
+        title = f"{game.winner} wins"
     draw_text(screen, fonts["body"], title, (card.x + 22, card.y + 17), GOLD)
     draw_text(screen, fonts["small"], game.message, (card.x + 22, card.y + 47), TEXT)
-    draw_text(screen, fonts["small"], "Press S to save history or R to reset.", (card.x + 22, card.y + 69), MUTED)
+    draw_text(screen, fonts["small"], "Press R to play again, M to change mode, or S to save history.", (card.x + 22, card.y + 69), MUTED)
 
 
 def draw_help_overlay(
@@ -933,9 +1052,14 @@ def draw_help_overlay(
     y += 14
     draw_text(screen, fonts["body"], "First Move", (x, y), GOLD)
     y += 25
-    draw_text(screen, fonts["small"], "Signal starts. Press 1, then click near the blue Source ring.", (x, y), TEXT)
+    draw_text(screen, fonts["small"], "Signal (blue) starts. Press 1, then click inside the shaded area.", (x, y), TEXT)
     y += 22
-    draw_text(screen, fonts["small"], "Noise then does the same near the red Source ring.", (x, y), TEXT)
+    reply = (
+        "The computer plays Noise (red). A white ring marks its last move."
+        if game.computer_player
+        else "Noise then does the same near the red Source ring."
+    )
+    draw_text(screen, fonts["small"], reply, (x, y), TEXT)
 
     y += 28
     draw_text(screen, fonts["body"], "Winning Pattern", (x, y), GOLD)
@@ -952,7 +1076,7 @@ def draw_help_overlay(
     draw_text(screen, fonts["body"], "Controls", (x, y), GOLD)
     y += 25
     control_lines = [
-        "1/2/3 choose actions. Space pulses. [/] tilt view. U undo. E history. S save. R reset. Esc quit.",
+        "1/2/3 choose actions. Space pulses. U undo. M mode. E history. S save. R reset. Esc quit.",
     ]
     for line in control_lines:
         for wrapped in wrap_text(line, fonts["small"], 640):
@@ -961,7 +1085,7 @@ def draw_help_overlay(
 
     footer = pygame.Rect(card.x, card.bottom - 48, card.width, 48)
     pygame.draw.rect(screen, (31, 39, 55), footer, border_bottom_left_radius=8, border_bottom_right_radius=8)
-    draw_text(screen, fonts["body"], "Press H to close this help and resume the game.", (card.x + 32, card.bottom - 34), VALID)
+    draw_text(screen, fonts["body"], "Click or press H to close this help and play.", (card.x + 32, card.bottom - 34), VALID)
 
 
 def draw_history_overlay(
@@ -987,14 +1111,55 @@ def draw_history_overlay(
         draw_text(screen, fonts["body"], "No events yet. Start with SYNCH near your Source.", (x, y), MUTED)
         return
 
-    for item in game.history[-14:]:
-        wrapped = wrap_text(item, fonts["small"], 800)
-        for line in wrapped:
+    events = recent_events(game.history, fonts["small"], 800, card.bottom - 20 - y)
+    if len(events) < len(game.history):
+        note = f"Latest {len(events)} of {len(game.history)}. Saving keeps them all."
+        note_width = fonts["small"].size(note)[0]
+        draw_text(screen, fonts["small"], note, (card.right - 28 - note_width, card.y + 34), MUTED)
+    for lines in events:
+        for line in lines:
             draw_text(screen, fonts["small"], line, (x, y), TEXT)
             y += 20
         y += 8
-        if y > card.bottom - 30:
+
+
+def recent_events(
+    history: list[str], font: pygame.font.Font, max_width: int, max_height: int
+) -> list[list[str]]:
+    """Wrap the newest events that fit in the given height, oldest first."""
+    events: list[list[str]] = []
+    used = 0
+    for item in reversed(history):
+        lines = wrap_text(item, font, max_width)
+        used += len(lines) * 20 + 8
+        if used > max_height:
             break
+        events.append(lines)
+    return events[::-1]
+
+
+def menu_button_rects() -> list[pygame.Rect]:
+    return [pygame.Rect(WIDTH // 2 - 230, 250 + idx * 72, 460, 60) for idx in range(len(GAME_MODES))]
+
+
+def draw_menu(screen: pygame.Surface, fonts: dict[str, pygame.font.Font]) -> None:
+    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    overlay.fill((0, 0, 0, 170))
+    screen.blit(overlay, (0, 0))
+    card = pygame.Rect(WIDTH // 2 - 265, 150, 530, 406)
+    pygame.draw.rect(screen, (20, 25, 36), card, border_radius=8)
+    pygame.draw.rect(screen, GOLD, card, 2, border_radius=8)
+    draw_text(screen, fonts["title"], "NXS-Go", (card.x + 35, card.y + 22), TEXT)
+    draw_text(
+        screen, fonts["small"], "Choose a mode to start a new game.", (card.x + 35, card.y + 62), MUTED
+    )
+    mouse_pos = pygame.mouse.get_pos()
+    for idx, (rect, (_, label, detail)) in enumerate(zip(menu_button_rects(), GAME_MODES)):
+        hovered = rect.collidepoint(mouse_pos)
+        pygame.draw.rect(screen, (39, 48, 68) if hovered else (29, 35, 50), rect, border_radius=6)
+        pygame.draw.rect(screen, GOLD if hovered else (70, 80, 101), rect, 2, border_radius=6)
+        draw_text(screen, fonts["body"], f"{idx + 1}  {label}", (rect.x + 18, rect.y + 8), TEXT)
+        draw_text(screen, fonts["small"], detail, (rect.x + 18, rect.y + 34), MUTED)
 
 
 def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
@@ -1016,37 +1181,157 @@ def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
 
 def action_hint(action: str) -> str:
     if action == ACTION_SYNCH:
-        return "SYNCH selected: click empty space within the radius of your living network."
+        return "SYNCH: click empty space inside the shaded area to add a node."
     if action == ACTION_ROUTE:
-        return "ROUTE selected: click an edge touching one of your nodes to create an arrow."
-    return "PULSE selected: press Space or click the SPACE button to resolve pressure."
+        return "ROUTE: click an edge touching one of your nodes to aim an arrow."
+    return "PULSE: press Space or click the SPACE button to fire."
 
 
 def handle_click(game: Game, pos: tuple[int, int]) -> None:
     x, y = pos
-    if game.show_history:
+    # A click on an overlay only closes it, so it can never spend a turn.
+    if game.show_help or game.show_history:
+        game.show_help = False
         game.show_history = False
         return
-    if y <= 68:
+    if pygame.Rect(810, HEIGHT - 110, 270, 30).collidepoint(pos):
+        game.show_history = True
+        return
+    if game.is_computer_turn():
+        return
+    if y <= BOARD_TOP:
         for idx, action in enumerate(ACTIONS):
             if pygame.Rect(685 + idx * 112, 16, 102, 36).collidepoint(pos):
-                game.selected_action = action
-                game.message = action_hint(action)
-                return
+                select_action(game, action)
         if pygame.Rect(1025, 16, 78, 36).collidepoint(pos):
             game.selected_action = ACTION_PULSE
             game.pulse()
-            return
-    if pygame.Rect(810, HEIGHT - 110, 270, 30).collidepoint(pos):
-        game.show_history = True
+        return
+    if y > BOARD_BOTTOM:
         return
 
     if game.selected_action == ACTION_SYNCH:
         game.synch(x, y)
     elif game.selected_action == ACTION_ROUTE:
         game.route_at(x, y)
-    elif game.selected_action == ACTION_PULSE:
+    else:
+        # PULSE stays selected between turns, so a board click must not fire it.
+        game.set_message(action_hint(ACTION_PULSE))
+
+
+def select_action(game: Game, action: str) -> None:
+    game.selected_action = action
+    game.message = action_hint(action)
+
+
+def handle_key(game: Game, key: int) -> None:
+    if key == pygame.K_h:
+        game.show_help = not game.show_help
+        game.show_history = False
+    elif key == pygame.K_e:
+        game.show_history = not game.show_history
+        game.show_help = False
+    elif key == pygame.K_s:
+        game.save_history()
+    elif key == pygame.K_r:
+        game.reset()
+    elif key == pygame.K_LEFTBRACKET:
+        game.adjust_view_tilt(-VIEW_TILT_STEP)
+    elif key == pygame.K_RIGHTBRACKET:
+        game.adjust_view_tilt(VIEW_TILT_STEP)
+    elif game.show_help or game.show_history:
+        return
+    elif key == pygame.K_u:
+        game.undo_turn()
+    elif game.is_computer_turn():
+        return
+    elif key == pygame.K_1:
+        select_action(game, ACTION_SYNCH)
+    elif key == pygame.K_2:
+        select_action(game, ACTION_ROUTE)
+    elif key == pygame.K_3:
+        select_action(game, ACTION_PULSE)
+    elif key == pygame.K_SPACE:
+        game.selected_action = ACTION_PULSE
         game.pulse()
+
+
+class App:
+    """The game window: start menu, player input, and the computer's turns."""
+
+    def __init__(self) -> None:
+        self.game = Game()
+        self.show_menu = True
+        self.agent = None
+        self.computer_moves_at: int | None = None
+
+    def start(self, level: str | None) -> None:
+        # Imported here because nxs_go_ai itself builds on this module.
+        from nxs_go_ai import build_opponent
+
+        self.agent = build_opponent(level) if level else None
+        self.game.computer_level = level
+        self.game.computer_player = PLAYER_NOISE if level else None
+        self.game.reset()
+        self.show_menu = False
+
+    def handle_key(self, key: int) -> None:
+        if key == pygame.K_m:
+            self.show_menu = not self.show_menu
+        elif not self.show_menu:
+            handle_key(self.game, key)
+        elif pygame.K_1 <= key < pygame.K_1 + len(GAME_MODES):
+            self.start(GAME_MODES[key - pygame.K_1][0])
+
+    def handle_click(self, pos: tuple[int, int]) -> None:
+        if not self.show_menu:
+            handle_click(self.game, pos)
+            return
+        for rect, (level, _, _) in zip(menu_button_rects(), GAME_MODES):
+            if rect.collidepoint(pos):
+                self.start(level)
+                return
+
+    def update(self, now: int) -> None:
+        """Play the computer's move after a short pause, unless an overlay is open."""
+        game = self.game
+        if (
+            not game.is_computer_turn()
+            or self.show_menu
+            or game.show_help
+            or game.show_history
+        ):
+            self.computer_moves_at = None
+        elif self.computer_moves_at is None:
+            self.computer_moves_at = now + COMPUTER_DELAY_MS
+        elif now >= self.computer_moves_at:
+            self.computer_moves_at = None
+            self.play_computer_move()
+
+    def play_computer_move(self) -> None:
+        from nxs_go_ai import NXSGoEnv
+
+        game = self.game
+        action = self.agent.choose_action(NXSGoEnv.from_game(game))
+        kind = action["type"]
+        if kind == ACTION_SYNCH:
+            game.synch(action["x"], action["y"])
+        elif kind == ACTION_ROUTE:
+            ends = {action["from_id"], action["to_id"]}
+            edge = next(edge for edge in game.edges if {edge.a, edge.b} == ends)
+            game.route_edge(edge, action["from_id"])
+        else:
+            game.pulse()
+        if not game.winner:
+            game.message = f"Computer played {kind}. Your turn."
+
+    def draw(self, screen: pygame.Surface, fonts: dict[str, pygame.font.Font]) -> None:
+        if self.show_menu:
+            screen.fill(BG)
+            draw_depth_field(screen, self.game)
+            draw_menu(screen, fonts)
+        else:
+            draw_game(screen, self.game, fonts)
 
 
 def main() -> None:
@@ -1059,7 +1344,7 @@ def main() -> None:
         "body": pygame.font.SysFont("Segoe UI", 19),
         "small": pygame.font.SysFont("Segoe UI", 15),
     }
-    game = Game()
+    app = App()
 
     running = True
     while running:
@@ -1069,36 +1354,13 @@ def main() -> None:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False
-                elif event.key == pygame.K_r:
-                    game.reset()
-                elif event.key == pygame.K_u:
-                    game.undo()
-                elif event.key == pygame.K_s:
-                    game.save_history()
-                elif event.key == pygame.K_h:
-                    game.show_help = not game.show_help
-                elif event.key == pygame.K_e:
-                    game.show_history = not game.show_history
-                elif event.key == pygame.K_LEFTBRACKET:
-                    game.adjust_view_tilt(-VIEW_TILT_STEP)
-                elif event.key == pygame.K_RIGHTBRACKET:
-                    game.adjust_view_tilt(VIEW_TILT_STEP)
-                elif event.key == pygame.K_1:
-                    game.selected_action = ACTION_SYNCH
-                    game.message = action_hint(ACTION_SYNCH)
-                elif event.key == pygame.K_2:
-                    game.selected_action = ACTION_ROUTE
-                    game.message = action_hint(ACTION_ROUTE)
-                elif event.key == pygame.K_3:
-                    game.selected_action = ACTION_PULSE
-                    game.message = action_hint(ACTION_PULSE)
-                elif event.key == pygame.K_SPACE:
-                    game.selected_action = ACTION_PULSE
-                    game.pulse()
+                else:
+                    app.handle_key(event.key)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                handle_click(game, event.pos)
+                app.handle_click(event.pos)
 
-        draw_game(screen, game, fonts)
+        app.update(pygame.time.get_ticks())
+        app.draw(screen, fonts)
         pygame.display.flip()
         clock.tick(FPS)
 

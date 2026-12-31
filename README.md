@@ -6,7 +6,7 @@
 
 NXS-Go is a local-first abstract strategy game about connection, pressure, and isolation.
 
-Two players build living networks from their Sources. They route pressure through edges, capture weak points, and try to trigger isolation. A branch that loses connection to its Source goes dark.
+Play against the computer or a friend on the same machine. Two players build living networks from their Sources. They route pressure through edges, capture weak points, and try to trigger isolation. A branch that loses connection to its Source goes dark.
 
 The board uses a 2.5D depth-field view: the rules remain graph-based, while shadows, perspective lines, and visual layering make network depth easier to read.
 
@@ -48,27 +48,30 @@ python nxs_go.py
 
 ## Controls
 
+- `M`: open/close the mode menu (2 Players, or Computer: Easy, Normal, Hard)
 - `H`: open/close in-game help
 - `E`: open/close event history
-- `U`: undo last completed action
+- `U`: undo last completed action (against the computer, back to your previous turn)
 - `S`: save session history to `history/`
 - `1`: select SYNCH
 - `2`: select ROUTE
 - `3`: select PULSE
 - `Space`: execute PULSE
 - `[` / `]`: lower/raise 2.5D tilt view
-- `R`: reset
+- `R`: restart in the same mode
 - `Esc`: quit
 
-Use the mouse to place nodes or select edges. Hover over an edge to inspect the route bridge before clicking.
+Use the mouse to place nodes or select edges. With SYNCH selected, the shaded area shows where you can build and the cursor previews the new node. With ROUTE selected, hover over an edge to see whether PULSE would capture its target.
+
+PULSE fires only from `Space` or the SPACE button, never from a click on the board.
 
 ## First Play
 
-1. Start the game. The help panel opens automatically.
-2. Press `H` to close the help after reading it.
+1. Start the game and choose a mode. Computer: Easy is a good first opponent. The help panel opens automatically.
+2. Click or press `H` to close the help after reading it.
 3. Signal starts on the blue Source ring.
-4. Press `1` for SYNCH, then click near the blue Source to place a connected node.
-5. Noise takes the next turn. Repeat near the red Source.
+4. Press `1` for SYNCH, then click inside the shaded area to place a connected node.
+5. Noise takes the next turn. The computer plays Noise for you and a white ring marks its last move; in 2 Players mode, repeat near the red Source.
 6. Press `2` for ROUTE, then click an edge touching one of your nodes to create an arrow.
 7. Press `Space` to PULSE when you want to resolve pressure.
 

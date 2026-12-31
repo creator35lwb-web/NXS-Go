@@ -18,12 +18,14 @@ AI Arena rollouts disable undo/history recording and use lightweight state cloni
 - `evaluate_position()`
 - `reset()`
 - `RandomAgent`
-- `GreedyIsolationAgent`
+- `GreedyIsolationAgent` (menu level Normal)
 - `SourceGuardAgent`
 - `BridgeGuardAgent`
 - `CounterRouteAgent`
 - `TargetedCounterPressureAgent`
 - `TacticalDefenseAgent`
+- `CasualAgent` (menu level Easy: 80% random legal moves, otherwise greedy)
+- `PulseAwareAgent` (menu level Hard: greedy, but judges each move by what an immediate enemy PULSE would cost)
 - `play_match(...)`
 
 ## Example

@@ -8,9 +8,11 @@ import nxs_go_ai
 from nxs_go import Game, PLAYER_NOISE, PLAYER_SIGNAL
 from nxs_go_ai import (
     BridgeGuardAgent,
+    CasualAgent,
     CounterRouteAgent,
     GreedyIsolationAgent,
     NXSGoEnv,
+    PulseAwareAgent,
     RandomAgent,
     SourceGuardAgent,
     TacticalDefenseAgent,
@@ -26,6 +28,8 @@ AGENT_FACTORIES = {
     CounterRouteAgent: CounterRouteAgent,
     TargetedCounterPressureAgent: TargetedCounterPressureAgent,
     TacticalDefenseAgent: TacticalDefenseAgent,
+    CasualAgent: partial(CasualAgent, seed=7),
+    PulseAwareAgent: PulseAwareAgent,
 }
 
 

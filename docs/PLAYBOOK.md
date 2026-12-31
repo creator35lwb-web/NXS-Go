@@ -14,7 +14,7 @@ If neither Source falls after 60 completed turns, Horizon Scoring awards the gam
 
 ## First Game
 
-1. Start the game with `python nxs_go.py`.
+1. Start the game with `python nxs_go.py` and choose a mode.
 2. Read the startup help.
 3. Press `H` to close the help.
 4. Use `1` for SYNCH and place a node near your Source.

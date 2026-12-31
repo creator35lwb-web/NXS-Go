@@ -35,14 +35,14 @@ Start the game:
 python nxs_go.py
 ```
 
-NXS-Go is currently local hotseat. Two players share one machine and alternate turns.
+For this test choose **2 Players**. Two players share one machine and alternate turns.
 
-If you are testing alone, play both sides honestly for one short match and report it as a solo self-test. Solo feedback is useful for onboarding and readability, but two-player feedback is more valuable for competition.
+If you are testing alone, play a match against the computer, note the level, and report it as a solo test. Solo feedback is useful for onboarding and readability, but two-player feedback is more valuable for competition.
 
 ## 15-Minute Playtest
 
-1. Start the game and read the startup help.
-2. Press `H` to close help.
+1. Start the game, choose a mode, and read the startup help.
+2. Click or press `H` to close help.
 3. Play one slow learning match.
 4. Use `E` to inspect event history when something confusing happens.
 5. Press `S` near the end to save the session history.

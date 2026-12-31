@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added play against the computer (Easy, Normal, Hard) with a start menu. The computer plays Noise, and a white ring marks its last move.
+- Added `CasualAgent` (Easy) and `PulseAwareAgent` (Hard); Normal is the existing `GreedyIsolationAgent`.
+- Added a SYNCH reach overlay and a placement preview that says why a position is not allowed.
+- Fixed stray board clicks firing PULSE after the previous player pulsed.
+- Fixed clicks and action keys reaching the board behind the help and history screens.
+- Fixed saved histories losing the opening of long games, and the history screen hiding the newest events.
+- Fixed the route hint, which could show "1>1" for a route that would not capture and ignored overwritten routes.
+- Fixed overlapping text in the status panel.
 - Documented two easily missed rules in the Playbook: each edge holds one route, which either endpoint's owner can overwrite, and new nodes must keep 36 pixels from every living node. Added tests pinning both rules.
 - Fixed defensive-agent critical-node analysis to preserve live nodes, edges, and routes while choosing an action; added connectivity and state-preservation regression tests.
 - Marked historical BridgeGuard-family benchmarks as confounded by route erasure and suspended affected design conclusions.
