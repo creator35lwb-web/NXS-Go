@@ -7,6 +7,8 @@ NXS-Go is currently a single-file Pygame prototype with focused unit tests aroun
 - `nxs_go.py` owns the game loop, rendering, input handling, and game state. `Game` holds the rules and state; `App` holds the start menu and the computer's turns.
 - The computer opponent is a built-in agent from `nxs_go_ai.py`. It chooses from a copy of the live game, and `App` then plays that action through the normal rules.
 - `nxs_go_ai.py` wraps the same rule engine for agent testing and self-play experiments.
+- `scripts/build_web.py` packages the same files for browsers with pygbag. `web/` holds the browser entry point and page additions. `web/pages-workflow.yml` is the GitHub Actions workflow that publishes the result, once copied into `.github/workflows/`.
+- `WIDTH`, `HEIGHT`, and `BOARD_*` define board geometry that benchmarks depend on. `SCREEN_*` and `SIDEBAR_WIDTH` only affect the window.
 - `scripts/benchmark_agents.py` runs small baseline-agent matchups.
 - `requirements.txt` keeps runtime dependencies minimal.
 - The game is local-first and does not use network services.

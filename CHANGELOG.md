@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added a browser version for phones and desktops, with a script to build it and a ready-made workflow for publishing it to GitHub Pages.
+- Replaced the top buttons and bottom panel with a sidebar of large buttons, so the whole game can be played by touch. Undo, History, Help, Menu, and Save no longer need a keyboard.
+- Moves now happen when the mouse button or finger lifts, so players can drag to aim or cancel.
+- ROUTE accepts near misses and previews the arrow's direction before it is placed.
+- Bundled the Chakra Petch font (SIL Open Font License) so text fits the same way everywhere.
 - Added play against the computer (Easy, Normal, Hard) with a start menu. The computer plays Noise, and a white ring marks its last move.
 - Added `CasualAgent` (Easy) and `PulseAwareAgent` (Hard); Normal is the existing `GreedyIsolationAgent`.
 - Added a SYNCH reach overlay and a placement preview that says why a position is not allowed.

@@ -2,7 +2,6 @@ import unittest
 import os
 import shutil
 from pathlib import Path
-from unittest import mock
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
@@ -13,12 +12,13 @@ from nxs_go import (
     ACTION_SYNCH,
     BOARD_BOTTOM,
     Game,
-    HEIGHT,
     HORIZON_TURNS,
     PLAYER_NOISE,
     PLAYER_SIGNAL,
-    WIDTH,
+    SCREEN_HEIGHT,
+    SCREEN_WIDTH,
     draw_game,
+    load_fonts,
     pulse_pressure,
 )
 from nxs_go_ai import (
@@ -59,7 +59,7 @@ class NxsGoLogicTests(unittest.TestCase):
         ok, reason = game.valid_synch_position(150, BOARD_BOTTOM, PLAYER_SIGNAL)
 
         self.assertFalse(ok)
-        self.assertIn("status panel", reason)
+        self.assertIn("inside the board", reason)
 
     def test_synch_spacing_counts_every_living_node(self):
         game = Game()
@@ -150,13 +150,10 @@ class NxsGoLogicTests(unittest.TestCase):
     def test_route_hover_render_does_not_crash(self):
         pygame.init()
         try:
-            screen = pygame.display.set_mode((WIDTH, HEIGHT))
-            fonts = {
-                "title": pygame.font.SysFont("Segoe UI", 26, bold=True),
-                "body": pygame.font.SysFont("Segoe UI", 19),
-                "small": pygame.font.SysFont("Segoe UI", 15),
-            }
+            screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+            fonts = load_fonts()
             game = Game()
+            game.show_help = False
             game.synch(250, 380)
             game.current_player = PLAYER_SIGNAL
             game.selected_action = ACTION_ROUTE
@@ -165,8 +162,7 @@ class NxsGoLogicTests(unittest.TestCase):
             b = game.node_by_id(edge.b)
             midpoint = ((a.pos[0] + b.pos[0]) // 2, (a.pos[1] + b.pos[1]) // 2)
 
-            with mock.patch("pygame.mouse.get_pos", return_value=midpoint):
-                draw_game(screen, game, fonts)
+            draw_game(screen, game, fonts, midpoint)
         finally:
             pygame.quit()
 

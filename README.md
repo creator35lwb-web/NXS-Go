@@ -46,7 +46,30 @@ Start the prototype:
 python nxs_go.py
 ```
 
+## Play in a Browser
+
+The same game runs in a phone or desktop browser. To publish it on GitHub Pages, do this once:
+
+1. In the repository's **Settings > Pages**, set **Source** to **GitHub Actions**.
+2. Copy `web/pages-workflow.yml` to `.github/workflows/web.yml` on `main`.
+
+After that, every push to `main` publishes the game at <https://creator35lwb-web.github.io/NXS-Go/>.
+
+To try it on your own computer, run this and open <http://localhost:8000>:
+
+```powershell
+python -m pip install -r web/requirements.txt
+python scripts/build_web.py
+python -m pygbag --ume_block 0 build/nxs-go
+```
+
+The files that get published are in `build/web-site`. Players need an internet connection, because the page loads its Python runtime from `pygame-web.github.io`.
+
 ## Controls
+
+Everything works with a mouse or by touch, using the buttons on the right. Drag to aim and let go to act; let go somewhere else to cancel. The PULSE button first shows what would be captured, and a second press fires it.
+
+Keyboard shortcuts:
 
 - `M`: open/close the mode menu (2 Players, or Computer: Easy, Normal, Hard)
 - `H`: open/close in-game help
@@ -61,19 +84,19 @@ python nxs_go.py
 - `R`: restart in the same mode
 - `Esc`: quit
 
-Use the mouse to place nodes or select edges. With SYNCH selected, the shaded area shows where you can build and the cursor previews the new node. With ROUTE selected, hover over an edge to see whether PULSE would capture its target.
+With SYNCH selected, the shaded area shows where you can build and the cursor previews the new node. With ROUTE selected, point at an edge to see whether PULSE would capture its target.
 
-PULSE fires only from `Space` or the SPACE button, never from a click on the board.
+PULSE fires only from `Space` or the FIRE PULSE button, never from a click on the board.
 
 ## First Play
 
 1. Start the game and choose a mode. Computer: Easy is a good first opponent. The help panel opens automatically.
-2. Click or press `H` to close the help after reading it.
+2. Tap, click, or press `H` to close the help after reading it.
 3. Signal starts on the blue Source ring.
-4. Press `1` for SYNCH, then click inside the shaded area to place a connected node.
+4. Choose SYNCH, then pick a spot inside the shaded area to place a connected node.
 5. Noise takes the next turn. The computer plays Noise for you and a white ring marks its last move; in 2 Players mode, repeat near the red Source.
-6. Press `2` for ROUTE, then click an edge touching one of your nodes to create an arrow.
-7. Press `Space` to PULSE when you want to resolve pressure.
+6. Choose ROUTE, then pick an edge touching one of your nodes to create an arrow.
+7. Press the PULSE button twice, or `Space` once, when you want to resolve pressure.
 
 If a branch loses connection to its Source, it goes dark.
 
